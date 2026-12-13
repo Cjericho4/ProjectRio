@@ -554,9 +554,16 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                     std::cout << "Logging Final Result\n" << "Pickoff over\n\n";
                 }
                 else if ((game_control_state == GAME_CONTROL_STATE::MVP_END_GAME_SCREEN) || (PowerPC::MMU::HostRead_U8(guard, aEndOfGameFlag) == 1)){
-                    //Increment event count
-                    m_event_state = EVENT_STATE::GAME_OVER;
-                    std::cout << "Logging Final Result\n" << "Game Over\n\n";
+                    //The game sets the end-of-game flag as soon as the final out or winning run happens, but adds the
+                    //final play to the box score (postPlayTrackStats) later, just before it moves to TRANSITION.
+                    //Wait for that, so the stat file includes the final play
+                    if (game_control_state == GAME_CONTROL_STATE::TRANSITION ||
+                        game_control_state == GAME_CONTROL_STATE::END_OF_GAME ||
+                        game_control_state == GAME_CONTROL_STATE::MVP_END_GAME_SCREEN ||
+                        hasLeftGame(guard)){
+                        m_event_state = EVENT_STATE::GAME_OVER;
+                        std::cout << "Logging Final Result\n" << "Game Over\n\n";
+                    }
                 }
                 //The at-bat goes on even if a runner made the third out (caught stealing), as the same batter leads off next inning
                 else if (m_game_info.getCurrentEvent().result_of_atbat == static_cast<u8>(AT_BAT_RESULT::NONE)) {
