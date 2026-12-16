@@ -881,13 +881,6 @@ void StatTracker::logContactResult(const Core::CPUThreadGuard& guard, Contact* i
 
         //Increment outs for that position for fielder
         m_fielder_tracker[!m_game_info.getCurrentEvent().half_inning].incrementOutForPosition(in_contact->collect_fielder->fielder_roster_loc, in_contact->collect_fielder->fielder_pos);
-        //Indicate if fielder had been swapped for this batterid = 
-        //fielding team is !half_inning
-        in_contact->collect_fielder->fielder_swapped_for_batter = m_fielder_tracker[!m_game_info.getCurrentEvent().half_inning].wasFielderSwappedForBatter(in_contact->collect_fielder->fielder_roster_loc);
-
-        std::cout << "Was fielder swapped. Team_id=" << std::to_string(!m_game_info.getCurrentEvent().half_inning) 
-                  << " Fielder Roster=" << std::to_string(in_contact->collect_fielder->fielder_roster_loc)
-                  << " Swapped=" << std::to_string(in_contact->collect_fielder->fielder_swapped_for_batter) << "\n";
     }
     else if (result == 0xFF){ // Known bug: this will be true for foul or HR. Correct when adjusting secondary contact later
         in_contact->primary_contact_result = 1; //Foul
@@ -1626,114 +1619,36 @@ std::string StatTracker::getHUDJSON(std::string in_event_num, Event& in_curr_eve
     return json_stream.str();
 }
 
-//Scans player for possession
+StatTracker::Fielder StatTracker::readFielder(const Core::CPUThreadGuard& guard, u8 pos, u8 bobble) {
+    const u32 offset = pos * cFielder_Offset;
+    const auto& defense = m_fielder_tracker[!m_game_info.getCurrentEvent().half_inning];
+    auto fielder = defense.snapshot(PowerPC::MMU::HostRead_U8(guard, aFielder_RosterLoc + offset),
+                                    pos, PowerPC::MMU::HostRead_U8(guard, aFielder_CharId + offset),
+                                    bobble);
+    fielder.fielder_x_pos = PowerPC::MMU::HostRead_U32(guard, aFielder_Pos_X + offset);
+    fielder.fielder_y_pos = PowerPC::MMU::HostRead_U32(guard, aFielder_Pos_Y + offset);
+    fielder.fielder_z_pos = PowerPC::MMU::HostRead_U32(guard, aFielder_Pos_Z + offset);
+    fielder.fielder_action = PowerPC::MMU::HostRead_U8(guard, aFielder_Action + offset);
+    fielder.fielder_jump = PowerPC::MMU::HostRead_U8(guard, aFielder_AnyJump + offset);
+    fielder.fielder_manual_select_arg = PowerPC::MMU::HostRead_U8(guard, aFielder_ManualSelectArg);
+    return fielder;
+}
+
 std::optional<StatTracker::Fielder> StatTracker::logFielderWithBall(const Core::CPUThreadGuard& guard) {
-    std::optional<Fielder> fielder;
-    for (u8 pos=0; pos < cRosterSize; ++pos){
-        u32 aFielderControlStatus = aFielder_ControlStatus + (pos * cFielder_Offset);
-        u32 aFielderPosX = aFielder_Pos_X + (pos * cFielder_Offset);
-        u32 aFielderPosY = aFielder_Pos_Y + (pos * cFielder_Offset);
-        u32 aFielderPosZ = aFielder_Pos_Z + (pos * cFielder_Offset);
-
-        u32 aFielderJump = aFielder_AnyJump + (pos * cFielder_Offset);
-        u32 aFielderAction = aFielder_Action + (pos * cFielder_Offset);
-
-        u32 aFielderRosterLoc = aFielder_RosterLoc + (pos * cFielder_Offset);
-        u32 aFielderCharId = aFielder_CharId + (pos * cFielder_Offset);
-
-        bool fielder_has_ball = (PowerPC::MMU::HostRead_U8(guard, aFielderControlStatus) == 0xA);
-
-        if (fielder_has_ball) {
-            Fielder fielder_with_ball;
-            //get char id
-            fielder_with_ball.fielder_roster_loc = PowerPC::MMU::HostRead_U8(guard, aFielderRosterLoc);
-            fielder_with_ball.fielder_char_id = PowerPC::MMU::HostRead_U8(guard, aFielderCharId);
-            fielder_with_ball.fielder_pos = pos;
-
-            fielder_with_ball.fielder_x_pos = PowerPC::MMU::HostRead_U32(guard, aFielderPosX);
-            fielder_with_ball.fielder_y_pos = PowerPC::MMU::HostRead_U32(guard, aFielderPosY);
-            fielder_with_ball.fielder_z_pos = PowerPC::MMU::HostRead_U32(guard, aFielderPosZ);
-
-            if (PowerPC::MMU::HostRead_U8(guard, aFielderAction)) {
-                fielder_with_ball.fielder_action = PowerPC::MMU::HostRead_U8(guard, aFielderAction); //2 = Slide, 3 = Walljump
-            }
-            if (PowerPC::MMU::HostRead_U8(guard, aFielderJump)) {
-                fielder_with_ball.fielder_jump = PowerPC::MMU::HostRead_U8(guard, aFielderJump); //1 = jump
-            }
-
-            fielder_with_ball.fielder_manual_select_arg = PowerPC::MMU::HostRead_U8(guard, aFielder_ManualSelectArg);
-
-            std::cout << "Fielder Pos=" << std::to_string(pos) << " Fielder RosterLoc=" << std::to_string(fielder_with_ball.fielder_roster_loc)
-                      << " Fielder Action: " << std::to_string(fielder_with_ball.fielder_action)
-                      << " Manual Select=" << std::to_string(fielder_with_ball.fielder_manual_select_arg)
-                      << " Jump=" << std::to_string(fielder_with_ball.fielder_jump) << "\n";
-
-            std::cout << "Logging Fielder\n";
-            fielder = std::make_optional(fielder_with_ball);
-            return fielder;
-        }
+    for (u8 pos = 0; pos < cRosterSize; ++pos) {
+        if (PowerPC::MMU::HostRead_U8(guard, aFielder_ControlStatus + pos * cFielder_Offset) == 0xA)
+            return readFielder(guard, pos, 0);
     }
     return std::nullopt;
 }
 
 std::optional<StatTracker::Fielder> StatTracker::logFielderBobble(const Core::CPUThreadGuard& guard) {
-    std::optional<Fielder> fielder;
-    for (u8 pos=0; pos < cRosterSize; ++pos){
-        u32 aFielderBobbleStatus = aFielder_Bobble + (pos * cFielder_Offset);
-        u32 aFielderKnockoutStatus = aFielder_Knockout + (pos * cFielder_Offset);
-
-        u32 aFielderJump = aFielder_AnyJump + (pos * cFielder_Offset);
-        u32 aFielderAction = aFielder_Action + (pos * cFielder_Offset);
-
-        u32 aFielderPosX = aFielder_Pos_X + (pos * cFielder_Offset);
-        u32 aFielderPosY = aFielder_Pos_Y + (pos * cFielder_Offset);
-        u32 aFielderPosZ = aFielder_Pos_Z + (pos * cFielder_Offset);
-
-        u32 aFielderRosterLoc = aFielder_RosterLoc + (pos * cFielder_Offset);
-        u32 aFielderCharId = aFielder_CharId + (pos * cFielder_Offset);
-        
-        u8 typeOfFielderDisruption = 0x0;
-        u8 bobble_addr = PowerPC::MMU::HostRead_U8(guard, aFielderBobbleStatus);
-        u8 knockout_addr = PowerPC::MMU::HostRead_U8(guard, aFielderKnockoutStatus);
-
-        if (knockout_addr) {
-            typeOfFielderDisruption = 0x10; //Knockout - no bobble
-        }
-        else if (bobble_addr){
-            typeOfFielderDisruption = bobble_addr; //Different types of bobbles
-        }
-
-        if (typeOfFielderDisruption > 0x1) {
-            Fielder fielder_that_bobbled;
-            //get char id
-            fielder_that_bobbled.fielder_roster_loc = PowerPC::MMU::HostRead_U8(guard, aFielderRosterLoc);
-            fielder_that_bobbled.fielder_char_id = PowerPC::MMU::HostRead_U8(guard, aFielderCharId);
-
-            fielder_that_bobbled.fielder_x_pos = PowerPC::MMU::HostRead_U32(guard, aFielderPosX);
-            fielder_that_bobbled.fielder_y_pos = PowerPC::MMU::HostRead_U32(guard, aFielderPosY);
-            fielder_that_bobbled.fielder_z_pos = PowerPC::MMU::HostRead_U32(guard, aFielderPosZ);
-            fielder_that_bobbled.fielder_pos = pos;
-            fielder_that_bobbled.bobble = typeOfFielderDisruption;
-
-            if (PowerPC::MMU::HostRead_U8(guard, aFielderAction)) {
-                fielder_that_bobbled.fielder_action = PowerPC::MMU::HostRead_U8(guard, aFielderAction); //2 = Slide, 3 = Walljump
-            }
-            if (PowerPC::MMU::HostRead_U8(guard, aFielderJump)) {
-                fielder_that_bobbled.fielder_jump = PowerPC::MMU::HostRead_U8(guard, aFielderJump); //1 = jump
-            }
-
-            //We can read manual select now because we don't have the ball
-            fielder_that_bobbled.fielder_manual_select_arg = PowerPC::MMU::HostRead_U8(guard, aFielder_ManualSelectArg);
-
-            std::cout << "Fielder Pos=" << std::to_string(pos) << " Fielder RosterLoc=" << std::to_string(fielder_that_bobbled.fielder_roster_loc)
-                      << " Fielder Action: " << std::to_string(fielder_that_bobbled.fielder_action) 
-                      << " Jump=" << std::to_string(fielder_that_bobbled.fielder_jump)
-                      << " Manual Select=" << std::to_string(fielder_that_bobbled.fielder_manual_select_arg)
-                      << " Bobble=" << std::to_string(fielder_that_bobbled.bobble) << "\n";
-                      
-            fielder = std::make_optional(fielder_that_bobbled);
-            return fielder;
-        }
+    for (u8 pos = 0; pos < cRosterSize; ++pos) {
+        const u32 offset = pos * cFielder_Offset;
+        const bool knocked_out = PowerPC::MMU::HostRead_U8(guard, aFielder_Knockout + offset) != 0;
+        const u8 disruption = knocked_out ? 0x10 : PowerPC::MMU::HostRead_U8(guard, aFielder_Bobble + offset);
+        if (disruption > 1)
+            return readFielder(guard, pos, disruption);
     }
     return std::nullopt;
 }

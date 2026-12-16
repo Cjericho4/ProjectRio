@@ -707,7 +707,7 @@ public:
         u8 fielder_roster_loc;
         u8 fielder_pos;
         u8 fielder_char_id;
-        u8 fielder_swapped_for_batter;
+        bool fielder_swapped_for_batter = false;
         u8 fielder_action = 0; //2=slide, 3=walljump
         u8 fielder_jump = 0; //1=Jump
         u8 fielder_manual_select_arg; //0=No one selected, 1=Other player selected, 2=This player selected
@@ -1110,11 +1110,18 @@ public:
             return;
         }
 
-        u8 wasFielderSwappedForBatter(u8 roster_loc){
-            if (fielder_map[roster_loc].current_pos != fielder_map[roster_loc].previous_pos){
-                return 1;
+        Fielder snapshot(u8 roster_loc, u8 pos, u8 char_id, u8 bobble) const {
+            Fielder fielder{};
+            fielder.fielder_roster_loc = roster_loc;
+            fielder.fielder_pos = pos;
+            fielder.fielder_char_id = char_id;
+            fielder.bobble = bobble;
+            const auto it = fielder_map.find(roster_loc);
+            if (it != fielder_map.end()) {
+                const auto& info = it->second;
+                fielder.fielder_swapped_for_batter = info.current_pos != info.previous_pos;
             }
-            return 0;
+            return fielder;
         }
     };
     std::array<FielderTracker, cNumOfTeams> m_fielder_tracker; //One per team
@@ -1184,6 +1191,7 @@ public:
     void logRunnerEvents(const Core::CPUThreadGuard& guard, Runner* in_runner);
 
     //TODO Redo these tuple functions
+    Fielder readFielder(const Core::CPUThreadGuard& guard, u8 pos, u8 bobble);
     std::optional<Fielder> logFielderWithBall(const Core::CPUThreadGuard& guard);
 
     std::optional<Fielder> logFielderBobble(const Core::CPUThreadGuard& guard);
