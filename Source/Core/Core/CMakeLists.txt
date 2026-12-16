@@ -468,6 +468,7 @@ add_library(core
   MemTools.h
   Movie.cpp
   Movie.h
+  NetPlayChecksum.h
   NetPlayClient.cpp
   NetPlayClient.h
   NetPlayCommon.cpp

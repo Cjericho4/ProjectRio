@@ -525,10 +525,6 @@ void NetPlayClient::OnData(sf::Packet& packet)
     OnNightMsg(packet);
     break;  
 
-  case MessageID::Checksum:
-    OnChecksumMsg(packet);
-    break;
-
   case MessageID::GameID:
     OnGameIDMsg(packet);
     break;
@@ -1730,20 +1726,6 @@ void NetPlayClient::OnFastResetFromHUDMsg(sf::Packet& packet)
   }
 
   Gecko::setFastResetFromHUD(resultCode == 0);
-}
-
-void NetPlayClient::OnChecksumMsg(sf::Packet& packet)
-{
-  u32 inChecksum;
-  u8 checksumId;
-  packet >> inChecksum;
-  packet >> checksumId;
-
-  if (ourChecksum[checksumId] != inChecksum)
-  {
-    m_desync_detected = true;
-    m_dialog->OnDesync(0, "");
-  }
 }
 
 void NetPlayClient::OnGameIDMsg(sf::Packet& packet)
@@ -2965,20 +2947,14 @@ void NetPlayClient::SendGameStatus()
   Send(packet);
 }
 
-void NetPlayClient::SendChecksum(u8 checksumId, u64 frame, u32 checksum)
+void NetPlayClient::SendChecksum(u32 frame, u32 checksum)
 {
-  netplay_client->ourChecksum[checksumId] = checksum;
-
-  if (frame < 1000) // dont send the initial ones since they're whack
+  std::lock_guard lk(crit_netplay_client);
+  if (!netplay_client)
     return;
 
-  u8 newId = checksumId + 11 & 0xf;  // send checksum from 5 seconds ago
-
   sf::Packet packet;
-  packet << MessageID::Checksum;
-  packet << netplay_client->ourChecksum[newId]; 
-  packet << newId;
-
+  packet << MessageID::Checksum << netplay_client->m_current_game << frame << checksum;
   netplay_client->SendAsync(std::move(packet));
 }
 

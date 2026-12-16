@@ -1327,16 +1327,25 @@ unsigned int NetPlayServer::OnData(sf::Packet& packet, Client& player)
 
   case MessageID::Checksum:
   {
-    u32 inChecksum;
-    u8 checksumId;
-    packet >> inChecksum;
-    packet >> checksumId;
+    u32 game, frame, checksum;
+    if (!(packet >> game >> frame >> checksum) || !packet.endOfPacket() || !IsChecksumFrame(frame))
+      return 1;
 
-    sf::Packet spac;
-    spac << MessageID::Checksum;
-    spac << inChecksum;
-    spac << checksumId;
-    SendToClients(spac);
+    std::lock_guard lkg(m_crit.game);
+    if (!m_is_running || game != m_current_game || player.current_game != game || m_desync_detected)
+      break;
+
+    INFO_LOG_FMT(NETPLAY, "Baseball checksum from player {} at frame {}: {:#010x}", player.pid,
+                 frame, checksum);
+    if (const auto mismatch = m_checksums.Record(player.pid, frame, checksum, m_players.size()))
+    {
+      ERROR_LOG_FMT(NETPLAY, "Baseball checksum mismatch at frame {}: {:#010x} vs {:#010x}",
+                    frame, mismatch->expected, mismatch->received);
+      m_desync_detected = true;
+      sf::Packet response;
+      response << MessageID::DesyncDetected << s32{0} << frame;
+      SendToClients(response);
+    }
   }
   break;
 
@@ -1808,9 +1817,10 @@ bool NetPlayServer::StartGame()
 {
   INFO_LOG_FMT(NETPLAY, "Starting game.");
 
-  m_timebase_by_frame.clear();
-  m_desync_detected = false;
   std::lock_guard lkg(m_crit.game);
+  m_timebase_by_frame.clear();
+  m_checksums = {};
+  m_desync_detected = false;
   // only used as an identifier, not time value, so truncation is fine
   m_current_game = static_cast<u32>(Common::Timer::NowMs());
 

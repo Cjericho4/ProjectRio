@@ -68,6 +68,7 @@
 #include "Core/IOS/IOS.h"
 #include "Core/MemTools.h"
 #include "Core/Movie.h"
+#include "Core/NetPlayChecksum.h"
 #include "Core/NetPlayClient.h"
 #include "Core/NetPlayProto.h"
 #include "Core/PatchEngine.h"
@@ -245,12 +246,10 @@ void RunRioFunctions(const Core::CPUThreadGuard& guard)
 
     if (NetPlay::IsNetPlayRunning())
     {
-      // send checksum for desync detection
-      if (frame % 60)
+      if (NetPlay::IsChecksumFrame(frame))
       {
-        u8 checksumId = (frame / 60) & 0xF;
-        u32 checksum = PowerPC::MMU::HostRead_U32(guard, 0x802EBFB8);
-        NetPlay::NetPlayClient::SendChecksum(checksumId, frame, checksum);
+        const u32 checksum = PowerPC::MMU::HostRead_U32(guard, 0x802EBFB8);
+        NetPlay::NetPlayClient::SendChecksum(static_cast<u32>(frame), checksum);
       }
       if (runNetplayGameFunctions)
       {
