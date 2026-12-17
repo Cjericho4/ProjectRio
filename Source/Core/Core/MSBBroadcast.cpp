@@ -24,11 +24,11 @@ std::string StartingHudDigest(std::string_view bytes)
   return digest;
 }
 
-std::string Frame(std::string_view decoded, std::string_view digest)
+std::string Frame(std::string_view decoded, std::string_view digest, bool game_over)
 {
   return fmt::format(
-      R"({{"format":"rio-broadcast-v1","phase":"frame","hudSha256":"{}","hud":{}}})",
-      digest, decoded);
+      R"({{"format":"rio-broadcast-v1","phase":"frame","gameOver":{},"hudSha256":"{}","hud":{}}})",
+      game_over, digest, decoded);
 }
 
 bool Write(const std::string& path, std::string_view data)

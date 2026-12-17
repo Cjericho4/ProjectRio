@@ -27,11 +27,17 @@ The feed does not change the two existing HUD formats or the NetPlay protocol.
 | `format` | Require `rio-broadcast-v1`. |
 | `phase` | Use `waiting`, `frame` or `disconnected`. |
 | `hudSha256` | On a frame, read the lowercase SHA-256 of the exact bytes that Rio parsed for Fast Reset. An empty string means no verified starting HUD. |
+| `gameOver` | On a frame, use the Boolean from the game. Accept only true or false. |
 | `hud` | On a frame, read the decoded HUD object for that event. Preserve the punctuation of `GameID`. |
 
 Rio writes `waiting` at baseball startup and at the start of a game.
-Rio writes a frame with each decoded event. Use the game state in that frame to identify the final out or the winning run.
-Rio writes `disconnected` on an orderly stop or when the tracker detects a NetPlay desync.
+Rio writes a frame with each decoded event. These frames have `gameOver: false`.
+When the game confirms a normal end, Rio publishes the last play again with `gameOver: true`.
+This includes tied games. Check this field before you discard a repeated event number.
+Keep the game ID, starting hash and roster checks active on the final snapshot.
+A reader can receive the final snapshot without the preceding live version of the play.
+Older feeds omit this field. Score rules cannot identify every tied finish.
+Rio writes `disconnected` on a quit, on an orderly stop or when the tracker detects a NetPlay desync.
 A crash can leave the last snapshot on disk. A pause in play can also stop updates.
 Clear the overlay at the desk if the process exits without a stop signal.
 

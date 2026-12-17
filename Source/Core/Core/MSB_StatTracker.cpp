@@ -277,7 +277,7 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                     logGameInfo(guard);
 
                     if (m_game_info.getCurrentEvent().write_hud_ab.first) {
-                        if (!NetPlay::NetPlay_IsDesyncDetected())
+                        if (!m_game_info.broadcast_disconnected && !NetPlay::NetPlay_IsDesyncDetected())
                         {
                             // decoded version
                             std::string hud_file_path = File::GetUserPath(D_HUDFILES_IDX) + "decoded.hud.json";
@@ -465,7 +465,7 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                     //Store current state as previous state
                     m_game_info.previous_state = m_game_info.getCurrentEvent();
 
-                    if (!NetPlay::NetPlay_IsDesyncDetected())
+                    if (!m_game_info.broadcast_disconnected && !NetPlay::NetPlay_IsDesyncDetected())
                     {
                         // decoded version
                         std::string hud_file_path = File::GetUserPath(D_HUDFILES_IDX) + "decoded.hud.json";
@@ -505,7 +505,12 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                     std::cout << "Logging Final Result\n" << "Pickoff over\n\n";
                 }
                 else if ((PowerPC::MMU::HostRead_U8(guard, aGameControlStateCurr) == 0xE) || (PowerPC::MMU::HostRead_U8(guard, aEndOfGameFlag) == 1)){ //MVP screen
-                    //Increment event count
+                    if (!m_game_info.broadcast_disconnected && !NetPlay::NetPlay_IsDesyncDetected())
+                    {
+                        const auto final_hud = getHUDJSON(std::to_string(m_game_info.event_num) + "b",
+                            m_game_info.getCurrentEvent(), m_game_info.previous_state, true);
+                        MSBBroadcast::Publish(MSBBroadcast::Frame(final_hud, m_game_info.starting_hud_sha256, true));
+                    }
                     m_event_state = EVENT_STATE::GAME_OVER;
                     std::cout << "Logging Final Result\n" << "Game Over\n\n";
                 }
@@ -1827,6 +1832,7 @@ void StatTracker::initCaptains(const Core::CPUThreadGuard& guard)
 }
 
 void StatTracker::onGameQuit(const Core::CPUThreadGuard& guard){
+    MSBBroadcast::Publish(MSBBroadcast::Disconnected);
     u8 quitter_port = PowerPC::MMU::HostRead_U8(guard, aWhoQuit);
     m_game_info.quitter_team = (quitter_port == m_game_info.away_port);
     logGameInfo(guard);

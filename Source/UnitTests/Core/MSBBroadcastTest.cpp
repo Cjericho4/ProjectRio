@@ -18,7 +18,7 @@ TEST(MSBBroadcast, ReplaceLiveFrameWithSessionBoundary)
   ASSERT_FALSE(directory.empty());
   const auto path = directory + "/broadcast.hud.json";
   const auto frame = MSBBroadcast::Frame(R"({"GameID":"1,234"})", "digest");
-  EXPECT_EQ(frame, R"({"format":"rio-broadcast-v1","phase":"frame","hudSha256":"digest","hud":{"GameID":"1,234"}})");
+  EXPECT_EQ(frame, R"({"format":"rio-broadcast-v1","phase":"frame","gameOver":false,"hudSha256":"digest","hud":{"GameID":"1,234"}})");
   for (std::string_view data : {MSBBroadcast::Waiting, std::string_view(frame),
                                 MSBBroadcast::Disconnected, MSBBroadcast::Waiting})
   {
@@ -34,4 +34,13 @@ TEST(MSBBroadcast, ReplaceLiveFrameWithSessionBoundary)
   EXPECT_FALSE(File::Exists(File::GetTempFilenameForAtomicWrite(blocked)));
   EXPECT_TRUE(File::IsDirectory(blocked));
   File::DeleteDirRecursively(directory);
+}
+
+TEST(MSBBroadcast, TiedLastPlayRequiresConfirmedEnd)
+{
+  constexpr auto hud = R"({"GameID":"42","Event Num":"147b","Away Score":0,"Home Score":0})";
+  const auto live = MSBBroadcast::Frame(hud, "digest");
+  const auto final = MSBBroadcast::Frame(hud, "digest", true);
+  EXPECT_NE(live, final);
+  EXPECT_EQ(final, R"({"format":"rio-broadcast-v1","phase":"frame","gameOver":true,"hudSha256":"digest","hud":{"GameID":"42","Event Num":"147b","Away Score":0,"Home Score":0}})");
 }

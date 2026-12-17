@@ -8,7 +8,7 @@
 namespace MSBBroadcast
 {
 std::string StartingHudDigest(std::string_view bytes);
-std::string Frame(std::string_view decoded, std::string_view digest);
+std::string Frame(std::string_view decoded, std::string_view digest, bool game_over = false);
 bool Write(const std::string& path, std::string_view data);
 void Publish(std::string_view data);
 
