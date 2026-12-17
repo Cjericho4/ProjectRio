@@ -1,4 +1,5 @@
 
+#include "Core/MSBBroadcast.h"
 #include "Core/MSB_StatTracker.h"
 
 #include <iomanip>
@@ -29,6 +30,12 @@
 
 void StatTracker::Run(const Core::CPUThreadGuard& guard)
 {
+    if (m_game_state == GAME_STATE::INGAME && m_game_info.netplay &&
+        !m_game_info.broadcast_disconnected && NetPlay::NetPlay_IsDesyncDetected())
+    {
+        m_game_info.broadcast_disconnected = true;
+        MSBBroadcast::Publish(MSBBroadcast::Disconnected);
+    }
     lookForTriggerEvents(guard);
 }
 
@@ -275,6 +282,7 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                             // decoded version
                             std::string hud_file_path = File::GetUserPath(D_HUDFILES_IDX) + "decoded.hud.json";
                             std::string json = getHUDJSON(std::to_string(m_game_info.event_num) + "a", m_game_info.getCurrentEvent(), m_game_info.previous_state, true);
+                            MSBBroadcast::Publish(MSBBroadcast::Frame(json, m_game_info.starting_hud_sha256));
                             File::Delete(hud_file_path);
                             File::WriteStringToFile(hud_file_path, json);
 
@@ -462,6 +470,7 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                         // decoded version
                         std::string hud_file_path = File::GetUserPath(D_HUDFILES_IDX) + "decoded.hud.json";
                         std::string json = getHUDJSON(std::to_string(m_game_info.event_num) + "b", m_game_info.getCurrentEvent(), m_game_info.previous_state, true);
+                        MSBBroadcast::Publish(MSBBroadcast::Frame(json, m_game_info.starting_hud_sha256));
                         File::Delete(hud_file_path);
                         File::WriteStringToFile(hud_file_path, json);
 
@@ -536,6 +545,9 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                 // prevents the value leaking into the next game played in the same session, which
                 // previously left "Loaded from HUD": 1 on subsequent normal games.
                 m_game_info.fastResetFromHUD = Gecko::isLoadingFromHUD;
+                if (m_game_info.fastResetFromHUD)
+                    m_game_info.starting_hud_sha256 = Gecko::HUDState.starting_hud_sha256;
+                MSBBroadcast::Publish(MSBBroadcast::Waiting);
                 Gecko::setFastResetFromHUD(false);
 
                 m_game_info.netplay = m_state.m_netplay_session;

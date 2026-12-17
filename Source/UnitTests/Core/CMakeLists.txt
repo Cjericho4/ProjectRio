@@ -42,5 +42,6 @@ target_sources(PowerPCTest PRIVATE
   PowerPC/TestValues.h
 )
 
+add_dolphin_test(MSBBroadcastTest MSBBroadcastTest.cpp)
 add_dolphin_test(MSBFielderTest MSBFielderTest.cpp)
 add_dolphin_test(NetPlayChecksumTest NetPlayChecksumTest.cpp)

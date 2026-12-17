@@ -1,0 +1,49 @@
+# Baseball broadcast feed
+
+Use this local feed with the [Stream Helper fork](https://github.com/Cjericho4/ProjectRioStreamHelper/blob/codex/league-import/docs/clone-maker.md).
+Run one Rio process per user folder.
+Keep the HUD directory private. The decoded game can include player names.
+
+## Start a game
+
+1. Start baseball once to create `HudFiles/broadcast.hud.json`.
+2. Select that file in Stream Helper. Prepare the matching Broadcast folder.
+3. Put a copy of the original starting HUD in `HudFiles/hud.json`. Keep the original outside the Rio folder.
+4. Use Fast Reset from HUD. Check the club names and numbers at the first pitch.
+5. For a rematch, load a fresh copy of the same starting HUD. Check for a new game ID.
+
+Rio replaces the working HUD during play. Do not compute the starting hash from a live file.
+Check the game image separately. Two images can use identical starting HUDs and game slots.
+
+## Read the feed
+
+Watch the parent directory. Read the complete file after a rename.
+Each update replaces one snapshot. A slow reader can miss an event.
+Use the stat report for a full game history.
+The feed does not change the two existing HUD formats or the NetPlay protocol.
+
+| Field | Meaning |
+| --- | --- |
+| `format` | Require `rio-broadcast-v1`. |
+| `phase` | Use `waiting`, `frame` or `disconnected`. |
+| `hudSha256` | On a frame, read the lowercase SHA-256 of the exact bytes that Rio parsed for Fast Reset. An empty string means no verified starting HUD. |
+| `hud` | On a frame, read the decoded HUD object for that event. Preserve the punctuation of `GameID`. |
+
+Rio writes `waiting` at baseball startup and at the start of a game.
+Rio writes a frame with each decoded event. Use the game state in that frame to identify the final out or the winning run.
+Rio writes `disconnected` on an orderly stop or when the tracker detects a NetPlay desync.
+A crash can leave the last snapshot on disk. A pause in play can also stop updates.
+Clear the overlay at the desk if the process exits without a stop signal.
+
+## Verify the writer
+
+Use a configured CMake build with tests enabled.
+
+```sh
+cmake --build build --target MSBBroadcastTest MSBFielderTest NetPlayChecksumTest dolphin-emu
+ctest --test-dir build/Source/UnitTests -R '^(MSBBroadcast|MSBFielder|NetPlayChecksum)Test$' --output-on-failure
+```
+
+Check the hash against the manifest before the first pitch.
+Use the Stream Helper replay check to test the browser sources.
+Repeat a private game on both computers before a public broadcast.

@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#pragma once
+
+#include <string>
+#include <string_view>
+
+namespace MSBBroadcast
+{
+std::string StartingHudDigest(std::string_view bytes);
+std::string Frame(std::string_view decoded, std::string_view digest);
+bool Write(const std::string& path, std::string_view data);
+void Publish(std::string_view data);
+
+constexpr std::string_view Waiting = R"({"format":"rio-broadcast-v1","phase":"waiting"})";
+constexpr std::string_view Disconnected = R"({"format":"rio-broadcast-v1","phase":"disconnected"})";
+}  // namespace MSBBroadcast

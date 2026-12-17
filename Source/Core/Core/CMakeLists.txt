@@ -454,6 +454,8 @@ add_library(core
   TrackerAdr.h
   LibusbUtils.cpp
   LibusbUtils.h
+  MSBBroadcast.cpp
+  MSBBroadcast.h
   MSB_StatTracker.cpp
   MSB_StatTracker.h
   MSB_GenerateQuickMatchSetupGeckoCode.cpp

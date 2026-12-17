@@ -920,6 +920,8 @@ public:
         //Started mid-game using the fast reset from HUD code.
         //Set authoritatively at the PREGAME->INGAME transition in Run(); see MSB_StatTracker.cpp.
         bool fastResetFromHUD = false;
+        std::string starting_hud_sha256;
+        bool broadcast_disconnected = false;
 
         //TagSet info
         std::optional<int> tag_set_id = std::nullopt;

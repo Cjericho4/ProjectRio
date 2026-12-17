@@ -89,6 +89,7 @@
 #endif
 
 #include "DiscIO/RiivolutionPatcher.h"
+#include "Core/MSBBroadcast.h"
 #include "Core/MSB_StatTracker.h"
 #include "Core/MSB_GenerateQuickMatchSetupGeckoCode.h"
 
@@ -912,16 +913,18 @@ bool Init(Core::System& system, std::unique_ptr<BootParameters> boot, const Wind
   WindowSystemInfo prepared_wsi(wsi);
   g_video_backend->PrepareWindow(prepared_wsi);
 
-  // Start the emu thread
-  s_is_booting.Set();
-  s_emu_thread = std::thread(EmuThread, std::ref(system), std::move(boot), prepared_wsi);
-
   // initialize current game variable
   std::string game_id = SConfig::GetInstance().GetGameID();
   if (Core::mGameMap.find(game_id) == mGameMap.end())
     mGameBeingPlayed = GameName::UnknownGame;
   else
     mGameBeingPlayed = mGameMap.at(game_id);
+
+  if (mGameBeingPlayed == GameName::MarioBaseball)
+    MSBBroadcast::Publish(MSBBroadcast::Waiting);
+
+  s_is_booting.Set();
+  s_emu_thread = std::thread(EmuThread, std::ref(system), std::move(boot), prepared_wsi);
 
   return true;
 }
@@ -981,6 +984,7 @@ void Stop()  // - Hammertime!
   {
     Core::CPUThreadGuard guard(system);
 
+    MSBBroadcast::Publish(MSBBroadcast::Disconnected);
     s_stat_tracker->dumpGame(guard);
     std::cout << "Emulation stopped. Dumping game." << std::endl;
     s_stat_tracker->init();

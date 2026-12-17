@@ -9,6 +9,8 @@
 // Optional game state struct
 struct MSBQuickMatchGameState
 {
+    std::string starting_hud_sha256;
+
     // Pre-game constants
     std::optional<uint32_t> captainCharacterP1;
     std::optional<uint32_t> captainCharacterP2;

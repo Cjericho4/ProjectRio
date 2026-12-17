@@ -1,3 +1,4 @@
+#include "Core/MSBBroadcast.h"
 #include "Core/MSB_HUDStateLoader.h"
 #include "Core/MSB_GenerateQuickMatchSetupGeckoCode.h"
 #include "Common/Logging/Log.h"
@@ -12,7 +13,7 @@
 bool LoadStateFromHud(const std::string& path, MSBQuickMatchGameState& outState,
                       const std::string& p1Username, const std::string& p2Username)
 {
-    std::ifstream file(path);
+    std::ifstream file(path, std::ios::binary);
     if (!file.is_open())
     {
         ERROR_LOG_FMT(COMMON, "Failed to open HUD file: {}", path);
@@ -461,6 +462,7 @@ bool LoadStateFromHud(const std::string& path, MSBQuickMatchGameState& outState,
     // === DEBUG LOGGING OF LOADED STATE ===
     INFO_LOG_FMT(COMMON, "=== HUD State Loaded ===");
 
+    state.starting_hud_sha256 = MSBBroadcast::StartingHudDigest(json_str);
     outState = state;
     return true;
 }
