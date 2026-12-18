@@ -21,8 +21,12 @@ For a manual test, set `RIO_NATIVE_LEAGUE` to the absolute models directory befo
 
 The exporter uses sourceCharId for the native character. It ignores the clone slot.
 It uses the order of the players in each club for the draft.
-It builds both views of each jersey from the club colors and the player number.
-It rejects a character without a fitted pattern.
+Use edited Studio textures for any of the 54 characters.
+Apply the team artwork first. Apply the side and player overrides next.
+Check that the edited textures change both the near and far models.
+Without painted files, use the club colors and player number on a fitted character.
+Reject a player with neither artwork nor a fitted pattern.
+See the [Clone Maker guide](https://github.com/Cjericho4/mssb-modding/blob/codex/native-dk/tools/clonemaker/docs/matchup/native-dk.md) for the supported patterns.
 The package contains a league.json file and the local model files.
 
 ## Play
