@@ -44,3 +44,17 @@ TEST(MSBBroadcast, TiedLastPlayRequiresConfirmedEnd)
   EXPECT_NE(live, final);
   EXPECT_EQ(final, R"({"format":"rio-broadcast-v1","phase":"frame","gameOver":true,"hudSha256":"digest","hud":{"GameID":"42","Event Num":"147b","Away Score":0,"Home Score":0}})");
 }
+
+TEST(MSBBroadcast, NumericFieldsIgnoreHostLocale)
+{
+  struct Grouping : std::numpunct<char>
+  {
+    char do_thousands_sep() const override { return ','; }
+    std::string do_grouping() const override { return "\3"; }
+  };
+  const auto old = std::locale::global(std::locale(std::locale::classic(), new Grouping));
+  auto out = MSBBroadcast::JsonStream();
+  std::locale::global(old);
+  out << 3353170838u;
+  EXPECT_EQ(out.str(), "3353170838");
+}

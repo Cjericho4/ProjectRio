@@ -988,7 +988,7 @@ std::string StatTracker::getStatJSON(bool inDecode, bool hide_riokey){
     std::string away_player_info = (inDecode || hide_riokey) ? m_game_info.getAwayTeamPlayer().GetUsername() : m_game_info.getAwayTeamPlayer().GetUserID();
     std::string home_player_info = (inDecode || hide_riokey) ? m_game_info.getHomeTeamPlayer().GetUsername() : m_game_info.getHomeTeamPlayer().GetUserID();
 
-    std::stringstream json_stream;
+    auto json_stream = MSBBroadcast::JsonStream();
 
     json_stream << "{\n";
     std::string stadium = (inDecode) ? "\"" + cStadiumIdToStadiumName.at(m_game_info.stadium) + "\"" : std::to_string(m_game_info.stadium);
@@ -1335,7 +1335,7 @@ std::string StatTracker::getStatJSON(bool inDecode, bool hide_riokey){
 }
 
 std::string StatTracker::getHUDJSON(std::string in_event_num, Event& in_curr_event, std::optional<Event> in_prev_event, bool inDecode){
-    std::stringstream json_stream;
+    auto json_stream = MSBBroadcast::JsonStream();
 
     if (in_curr_event.inning == 0) {
         return "{}";
@@ -2082,7 +2082,7 @@ void StatTracker::postOngoingGame(Event& in_curr_event){
 
     std::cout << "postOngoingGame()\n";
 
-    std::stringstream json_stream;
+    auto json_stream = MSBBroadcast::JsonStream();
 
     json_stream << "{\n";
     std::string start_date_time = m_game_info.start_unix_date_time;
@@ -2217,7 +2217,7 @@ void StatTracker::postOngoingGame(Event& in_curr_event){
 void StatTracker::updateOngoingGame(Event& in_curr_event){
     if (!shouldSubmitGame()){ return; }
     
-    std::stringstream json_stream;
+    auto json_stream = MSBBroadcast::JsonStream();
 
     json_stream << "{\n";
     json_stream << "  \"GameID\": \"" << m_game_info.game_id << "\",\n";
