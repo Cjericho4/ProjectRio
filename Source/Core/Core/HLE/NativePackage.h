@@ -20,6 +20,7 @@
 #include "Common/CommonTypes.h"
 #include "Common/Version.h"
 #include "NativeDraft.h"
+#include "NativeModel.h"
 
 namespace NativeAppearance
 {
@@ -29,6 +30,7 @@ struct Package
   std::array<Club, 2> clubs;
   std::map<unsigned, Views> originals;
   std::array<std::array<Views, 9>, 2> kits;
+  ModelSizes sizes;
   std::string fingerprint;
 };
 
@@ -121,11 +123,14 @@ inline std::optional<Package> LoadPackage(const std::string& root)
         const std::string ext = j ? ".near" : ".far";
         auto& src = pkg.originals[character][j];
         auto& kit = pkg.kits[t][i][j];
-        if (src.empty() && !load("source-" + std::to_string(character) + ext, src, 1024 * 1024))
+        if (src.empty() && !load("source-" + std::to_string(character) + ext, src, MaxSourceBytes))
           return {};
-        if (!load(std::to_string(t) + "-" + std::to_string(i) + ext, kit, src.size()) ||
-            src.size() != kit.size() || !std::equal(src.begin(), src.begin() + 20, kit.begin()))
+        if (!load(std::to_string(t) + "-" + std::to_string(i) + ext, kit,
+                  src.size() + MaxGrowth) ||
+            !CompatibleLayout(src, kit))
           return {};
+        auto& size = j ? pkg.sizes.near_bytes : pkg.sizes.far_bytes;
+        size = std::max(size, static_cast<u32>(kit.size()));
       }
     }
   }
@@ -141,9 +146,9 @@ inline std::optional<Package> LoadPackage(const std::string& root)
   return pkg;
 }
 
-inline const std::optional<Package>& Models()
+inline std::optional<Package>& SessionModels()
 {
-  static const auto models = []() -> std::optional<Package> {
+  static auto models = []() -> std::optional<Package> {
     const char* path = std::getenv("RIO_NATIVE_LEAGUE");
     if (!path || !*path)
       return {};
@@ -155,9 +160,14 @@ inline const std::optional<Package>& Models()
   return models;
 }
 
+inline const std::optional<Package>& Models()
+{
+  return SessionModels();
+}
+
 inline std::string NetPlayVersion()
 {
   const auto& pkg = Models();
-  return Common::GetScmRevGitStr() + (pkg ? "/native-league-1/" + pkg->fingerprint : "");
+  return Common::GetScmRevGitStr() + (pkg ? "/native-league-2/" + pkg->fingerprint : "");
 }
 }  // namespace NativeAppearance

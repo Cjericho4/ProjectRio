@@ -108,6 +108,14 @@ std::unique_ptr<optparse::OptionParser> CreateParser(ParserOptions options)
 
   if (options == ParserOptions::IncludeGUIOptions)
   {
+    parser->add_option("--native-league")
+        .dest("native_league")
+        .action("store")
+        .help("Use the local models directory from Clone Maker");
+    parser->add_option("--native-sha256")
+        .dest("native_sha256")
+        .action("store")
+        .help("Require the native league fingerprint from Clone Maker");
     parser->add_option("-d", "--debugger")
         .action("store_true")
         .help("Show the debugger pane and additional View menu options");

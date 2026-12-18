@@ -24,11 +24,22 @@
 
 namespace HLE
 {
+bool LoadNativeLeague(const std::string& path, const std::string& fingerprint)
+{
+  if (path.empty() || fingerprint.size() != 64)
+    return false;
+  auto pkg = NativeAppearance::LoadPackage(path);
+  if (!pkg || pkg->fingerprint != fingerprint)
+    return false;
+  NativeAppearance::SessionModels() = std::move(pkg);
+  return true;
+}
+
 // Map addresses to the HLE hook index
 static std::map<u32, u32> s_hooked_addresses;
 
 // clang-format off
-constexpr std::array<Hook, 27> os_patches{{
+constexpr auto os_patches = std::to_array<Hook>({
     // Placeholder, os_patches[0] is the "non-existent function" index
     {"FAKE_TO_SKIP_0",               HLE_Misc::UnimplementedFunction,       HookType::Replace, HookFlag::Generic},
 
@@ -37,7 +48,8 @@ constexpr std::array<Hook, 27> os_patches{{
     {"DraftPick",                    NativeAppearance::Confirm,            HookType::Start,   HookFlag::Fixed},
     {"DraftSort",                    NativeAppearance::Sort,               HookType::Start,   HookFlag::Fixed},
     {"DraftSwap",                    NativeAppearance::Swap,               HookType::Start,   HookFlag::Fixed},
-    {"NativeDK",                     NativeAppearance::Apply,              HookType::Start,   HookFlag::Fixed},
+    {"NativePool",                   NativeAppearance::Reserve,            HookType::Start,   HookFlag::Fixed},
+    {"NativeKit",                    NativeAppearance::Apply,              HookType::Start,   HookFlag::Fixed},
 
     // Debug/OS Support
     {"OSPanic",                      HLE_OS::HLE_OSPanic,                   HookType::Replace, HookFlag::Debug},
@@ -65,7 +77,7 @@ constexpr std::array<Hook, 27> os_patches{{
     {"GeckoCodehandler",             HLE_Misc::GeckoCodeHandlerICacheFlush, HookType::Start,   HookFlag::Fixed},
     {"GeckoHandlerReturnTrampoline", HLE_Misc::GeckoReturnTrampoline,       HookType::Replace, HookFlag::Fixed},
     {"AppLoaderReport",              HLE_OS::HLE_GeneralDebugPrint,         HookType::Start,   HookFlag::Fixed} // apploader needs OSReport-like function
-}};
+});
 // clang-format on
 
 void Patch(Core::System& system, u32 addr, std::string_view func_name)
@@ -112,7 +124,8 @@ void PatchFixedFunctions(Core::System& system)
     Patch(system, NativeAppearance::Selection, "DraftPick");
     Patch(system, NativeAppearance::SortEntry, "DraftSort");
     Patch(system, NativeAppearance::SwapEntry, "DraftSwap");
-    Patch(system, NativeAppearance::ActorSetup, "NativeDK");
+    Patch(system, NativeAppearance::SizePool, "NativePool");
+    Patch(system, NativeAppearance::ActorSetup, "NativeKit");
   }
 }
 

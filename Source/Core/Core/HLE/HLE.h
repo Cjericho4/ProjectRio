@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <string>
 #include <string_view>
 
 #include "Common/CommonTypes.h"
@@ -20,6 +21,7 @@ enum class CoreMode;
 
 namespace HLE
 {
+bool LoadNativeLeague(const std::string& path, const std::string& fingerprint);
 using HookFunction = void (*)(const Core::CPUThreadGuard&);
 
 enum class HookType

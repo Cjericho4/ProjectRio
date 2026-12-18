@@ -6,14 +6,18 @@ Keep the models and game reports private.
 
 ## Build the package
 
-1. In Clone Maker, export a league matchup with nine players on each team.
-2. Assign a permanent player ID and a number to each player. Keep leading zeros.
-3. From the Clone Maker core directory, run the command below.
-4. Use a new output directory. Keep the Broadcast folder for Stream Helper.
+1. Open two saved league clubs in Clone Maker. Use nine players per club.
+2. Assign one permanent ID and one number to each player. Keep leading zeros.
+3. Select **Tournament mode → Build tournament matchup → Include native draft package**.
+4. Use the original USA disc. Send the player file to both players. Send the Broadcast folder to Stream Helper.
+5. On each computer, select **Matchup files → Play league game**. Build and verify the player file.
+6. Select **Launch in Rio**. Choose the league fork on the first launch.
+7. Check the fingerprint in the Rio window. Use the original disc for NetPlay.
 
-```sh
-cargo run --locked --bin mssb-clone -- native-league retail.iso Broadcast/matchup.mssb.json models
-```
+Clone Maker passes the local directory in `--native-league` and the expected digest in `--native-sha256`.
+Rio reads the local package before it starts a game. It rejects an incomplete request or a digest mismatch.
+The launcher opens the Rio window. It does not join or host a game.
+For a manual test, set `RIO_NATIVE_LEAGUE` to the absolute models directory before starting Rio.
 
 The exporter uses sourceCharId for the native character. It ignores the clone slot.
 It uses the order of the players in each club for the draft.
@@ -23,7 +27,7 @@ The package contains a league.json file and the local model files.
 
 ## Play
 
-1. Set RIO_NATIVE_LEAGUE to the absolute models directory before you start Rio.
+1. Leave Fast Reset off for the interactive draft.
 2. Use the same fork revision and package on both peers.
 3. Check the NativeLeague ready digest on each peer.
 4. Enable All Duplicate Characters. Sync codes for NetPlay.
@@ -43,7 +47,7 @@ A pick takes the first free player for its character. Undo releases that player.
 A batch selection supplies slot order only.
 An unmatched pick has no league identity. Stream Helper requires all 18 for league artwork.
 
-Remove RIO_NATIVE_LEAGUE and restart Rio to disable this feature.
+Close Rio to end the draft session. For a manual launch, remove RIO_NATIVE_LEAGUE before you restart Rio.
 Restart both clients after any package change. Use only trusted local packages.
 The NetPlay digest covers the manifest and each length-prefixed model in load order.
 It checks peer agreement. It does not authenticate the package author.
@@ -68,3 +72,26 @@ Run NativeDraftTest for selection, sorting, undo, reset and both swap modes.
 
 Use a live draft. Fast Reset, save states and late joins have no pick history.
 The local stats files carry the league identity. The public Rio service has no league identity mapping.
+
+
+## Model pool
+
+The native NetPlay protocol uses `native-league-2` and the package digest.
+Use the same Rio revision and the same package on each peer.
+The game sizes its pool from the largest models in the retail roster.
+The hook at 0x80018714 raises the far and near maxima in r4 and r31 as necessary.
+The game rounds the sizes to 32 bytes. It allocates nine far slots and four near slots.
+It reserves one extra cache for each view. The game also releases the pool.
+
+At actor setup, read the pool base and length from the game.
+Check both strides and the slot start. Exclude both caches.
+Check that the original model matches the bytes in the slot.
+Copy the fitted data before the game converts its relative offsets to pointers.
+Accept insertions before the layout and the skin section. Keep the effects offset consistent.
+Reject a change over 16 KiB per model or growth that is not a multiple of 32 bytes.
+
+Run `NativeDraftTest` with `MSSB_TEST_NATIVE_DIR` set to the models folder.
+Set `MSSB_TEST_NATIVE_DIGEST` to the value shown in Clone Maker.
+The test checks the package and a mismatched digest.
+Check the Rio log for `NativeLeague allocation` and each `applied` entry.
+Investigate each `unmatched` entry before play.

@@ -1,11 +1,88 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <cstdlib>
 #include <gtest/gtest.h>
 
+#include "Core/HLE/HLE.h"
+
 #include "Core/HLE/NativeDraft.h"
+#include "Core/HLE/NativeModel.h"
 
 namespace NativeAppearance
 {
+TEST(NativeDraft, RejectIncompleteLaunch)
+{
+  EXPECT_FALSE(HLE::LoadNativeLeague("", std::string(64, 'a')));
+  EXPECT_FALSE(HLE::LoadNativeLeague("models", ""));
+}
+
+TEST(NativeDraft, LocalCloneMakerPackage)
+{
+  const char* folder = std::getenv("MSSB_TEST_NATIVE_DIR");
+  const char* digest = std::getenv("MSSB_TEST_NATIVE_DIGEST");
+  if (!folder && !digest)
+    GTEST_SKIP() << "Set MSSB_TEST_NATIVE_DIR and MSSB_TEST_NATIVE_DIGEST for a local league game.";
+  ASSERT_NE(folder, nullptr);
+  ASSERT_NE(digest, nullptr);
+  ASSERT_TRUE(HLE::LoadNativeLeague(folder, digest));
+  std::string wrong = digest;
+  wrong[0] = wrong[0] == '0' ? '1' : '0';
+  EXPECT_FALSE(HLE::LoadNativeLeague(folder, wrong));
+}
+
+TEST(NativeDraft, SlotBoundsExcludeBothCachesAndUnalignedAddresses)
+{
+  const u32 base = 0x80500000;
+  constexpr u32 far_size = 78016;
+  constexpr u32 near_size = 156576;
+  ModelPool pool{base, 10 * far_size + 5 * near_size, {far_size, near_size}};
+  for (u32 i = 0; i < 9; ++i)
+    EXPECT_EQ(pool.Capacity(base + i * far_size), far_size);
+  for (u32 i = 0; i < 4; ++i)
+    EXPECT_EQ(pool.Capacity(base + 9 * far_size + i * near_size), near_size);
+  EXPECT_EQ(pool.Capacity(base - 32), 0u);
+  EXPECT_EQ(pool.Capacity(base + 32), 0u);
+  EXPECT_EQ(pool.Capacity(base + 9 * far_size + 4 * near_size), 0u);
+  EXPECT_EQ(pool.Capacity(base + pool.length - far_size), 0u);
+  EXPECT_EQ(pool.Capacity(base + pool.length), 0u);
+  pool.base = MemEnd - 32;
+  EXPECT_EQ(pool.Capacity(pool.base), 0u);
+  pool.base = base;
+  pool.length -= 32;
+  EXPECT_EQ(pool.Capacity(base), 0u);
+  pool.strides = {0xffffffe0, 0xffffffe0};
+  EXPECT_EQ(pool.Capacity(base), 0u);
+}
+
+TEST(NativeDraft, RelocatedModelSections)
+{
+  std::array<u8, 192> source{};
+  source[3] = 32;
+  source[7] = 64;
+  source[11] = 96;
+  source[15] = 128;
+  source[19] = 160;
+  EXPECT_TRUE(CompatibleLayout(source, source));
+  std::array<u8, 256> fitted{};
+  fitted[3] = 32;
+  fitted[7] = 96;
+  fitted[11] = 128;
+  fitted[15] = 192;
+  fitted[19] = 224;
+  EXPECT_TRUE(CompatibleLayout(source, fitted));
+  fitted[19] = 160;
+  EXPECT_FALSE(CompatibleLayout(source, fitted));
+  source[19] = fitted[19] = 0;
+  EXPECT_TRUE(CompatibleLayout(source, fitted));
+  EXPECT_FALSE(CompatibleLayout(fitted, source));
+  EXPECT_FALSE(CompatibleLayout(source, std::span(fitted).first(255)));
+  fitted[11] = 96;
+  EXPECT_FALSE(CompatibleLayout(source, fitted));
+  fitted[11] = 128;
+  fitted[15] = 160;
+  EXPECT_FALSE(CompatibleLayout(source, fitted));
+}
+
 TEST(NativeDraft, PickOrderAcrossBothSides)
 {
   std::array<Club, 2> clubs;

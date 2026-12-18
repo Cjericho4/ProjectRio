@@ -28,6 +28,7 @@
 #include "Core/Config/MainSettings.h"
 #include "Core/Core.h"
 #include "Core/DolphinAnalytics.h"
+#include "Core/HLE/HLE.h"
 
 #include "DolphinQt/Host.h"
 #include "DolphinQt/MainWindow.h"
@@ -164,6 +165,23 @@ int main(int argc, char* argv[])
   FreeConsole();
 #endif
 
+  const bool league = options.is_set("native_league") || options.is_set("native_sha256");
+  std::string fingerprint;
+  if (league)
+  {
+    if (options.is_set("native_sha256"))
+      fingerprint = static_cast<const char*>(options.get("native_sha256"));
+    if (!options.is_set("native_league") ||
+        !HLE::LoadNativeLeague(static_cast<const char*>(options.get("native_league")), fingerprint))
+    {
+      ModalMessageBox::critical(
+          nullptr, QObject::tr("Native draft verification failed"),
+          QObject::tr("The models are missing, invalid or different from the verified game. "
+                      "Rebuild the player file in Clone Maker and launch again."));
+      return 1;
+    }
+  }
+
   UICommon::SetUserDirectory(static_cast<const char*>(options.get("user")));
   UICommon::CreateDirectories();
   UICommon::Init();
@@ -250,6 +268,9 @@ int main(int argc, char* argv[])
     Settings::Instance().ApplyStyle();
 
     MainWindow win{std::move(boot), static_cast<const char*>(options.get("movie"))};
+    if (league)
+      win.setWindowTitle(win.windowTitle() + QObject::tr(" | Native draft | ") +
+                         QString::fromStdString(fingerprint));
     win.Show();
 
 #if defined(USE_ANALYTICS) && USE_ANALYTICS

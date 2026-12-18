@@ -14,6 +14,7 @@
 
 namespace NativeAppearance
 {
+constexpr u32 SizePool = 0x80018714;
 constexpr u32 ActorSetup = 0x80017814;
 constexpr u32 Selection = 0x800625a4;
 constexpr u32 SortEntry = 0x80066e78;
@@ -76,6 +77,21 @@ inline void Swap(const Core::CPUThreadGuard& guard)
   std::fprintf(stderr, "Draft swap team=%u %u %u batting=%d\n", team, from, to, batting);
 }
 
+inline void Reserve(const Core::CPUThreadGuard& guard)
+{
+  auto& system = guard.GetSystem();
+  auto& mem = system.GetMemory();
+  // GYQE01 rev 0 rounds r4 (far) and r31 (near) up to 32 before allocating the pool.
+  if (!Models() || mem.Read_U32(SizePool) != 0x3804001f ||
+      mem.Read_U32(SizePool + 4) != 0x389f001f || mem.Read_U32(0x80018740) != 0x48094891)
+    return;
+  auto& regs = system.GetPPCState().gpr;
+  const auto sizes = Models()->sizes;
+  regs[4] = std::max(regs[4], sizes.far_bytes);
+  regs[31] = std::max(regs[31], sizes.near_bytes);
+  std::fprintf(stderr, "NativeLeague allocation far=%u near=%u\n", regs[4], regs[31]);
+}
+
 inline void Apply(const Core::CPUThreadGuard& guard)
 {
   auto& system = guard.GetSystem();
@@ -93,22 +109,26 @@ inline void Apply(const Core::CPUThreadGuard& guard)
   const auto kit = drafts[team].Kit(index, character);
   if (kit == Unassigned)
     return;
+  constexpr u32 animation = 0x8036e548;
+  const ModelPool pool{mem.Read_U32(animation + 0x2c8c), mem.Read_U32(animation + 0x2d64),
+                       {mem.Read_U32(animation + 0x2d40), mem.Read_U32(animation + 0x2d58)}};
+  const auto capacity = pool.Capacity(body);
   const auto& originals = Models()->originals.at(character);
   for (size_t view = 0; view < originals.size(); ++view)
   {
     const auto& src = originals[view];
-    if (body > 0x81800000 - src.size())
+    const auto& model = Models()->kits[team][kit][view];
+    if (src.size() > capacity || model.size() > capacity)
       continue;
-    u8* target = mem.GetPointerForRange(body, src.size());
+    u8* target = mem.GetPointerForRange(body, capacity);
     if (target && std::equal(src.begin(), src.end(), target))
     {
-      const auto& model = Models()->kits[team][kit][view];
       std::copy(model.begin(), model.end(), target);
       std::fprintf(stderr, "NativeLeague team=%u roster=%u kit=%u applied=%zu\n", team, index, kit,
                    model.size());
       return;
     }
   }
-  std::fprintf(stderr, "NativeLeague team=%u roster=%u kit=%u unmatched\n", team, index, kit);
+  std::fprintf(stderr, "NativeLeague team=%u roster=%u kit=%u unmatched capacity=%u\n", team, index, kit, capacity);
 }
 }  // namespace NativeAppearance
