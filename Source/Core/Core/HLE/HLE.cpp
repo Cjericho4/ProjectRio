@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "Core/HLE/HLE.h"
+#include "NativeAppearance.h"
 
 #include <algorithm>
 #include <array>
@@ -27,12 +28,13 @@ namespace HLE
 static std::map<u32, u32> s_hooked_addresses;
 
 // clang-format off
-constexpr std::array<Hook, 23> os_patches{{
+constexpr std::array<Hook, 24> os_patches{{
     // Placeholder, os_patches[0] is the "non-existent function" index
     {"FAKE_TO_SKIP_0",               HLE_Misc::UnimplementedFunction,       HookType::Replace, HookFlag::Generic},
 
     // Name doesn't matter, installed in CBoot::BootUp()
     {"HBReload",                     HLE_Misc::HBReload,                    HookType::Replace, HookFlag::Fixed},
+    {"NativeDK",                     NativeAppearance::Apply,              HookType::Start,   HookFlag::Fixed},
 
     // Debug/OS Support
     {"OSPanic",                      HLE_OS::HLE_OSPanic,                   HookType::Replace, HookFlag::Debug},
@@ -102,6 +104,8 @@ void PatchFixedFunctions(Core::System& system)
   // This has to always be installed even if cheats are not enabled because of the possiblity of
   // loading a savestate where PC is inside the code handler while cheats are disabled.
   Patch(system, Gecko::HLE_TRAMPOLINE_ADDRESS, "GeckoHandlerReturnTrampoline");
+  if (NativeAppearance::Prepare())
+    Patch(system, NativeAppearance::ActorSetup, "NativeDK");
 }
 
 void PatchFunctions(Core::System& system)
