@@ -6,69 +6,69 @@
 
 namespace NativeAppearance
 {
-TEST(NativeDraft, ConfirmInSelectionOrderAndFollowBothMenus)
+TEST(NativeDraft, PickOrderAcrossBothSides)
 {
-  Draft state;
-  Slots picks{0, 255, 2, 255, 255, 255, 255, 255, 255};
-  state.Confirm(picks);
-  picks[1] = 2;
-  state.Confirm(picks);
-  picks[3] = 2;
-  state.Confirm(picks);
-  state.Sort(3, 1);
-  state.Sort(4, 2);
-  state.Sort(5, 3);
-  EXPECT_EQ(state.Kit(3), 1u);
-  EXPECT_EQ(state.Kit(4), 0u);
-  state.Swap(3, 4, true);
-  state.Swap(4, 0, true);
-  state.Swap(3, 1, true);
-  state.Swap(5, 2, true);
-  state.Swap(2, 1, false);
-  EXPECT_EQ(state.Kit(0), 1u);
-  EXPECT_EQ(state.Kit(1), 0u);
-  EXPECT_EQ(state.Kit(2), 2u);
-  EXPECT_EQ(state.Kit(5), Unassigned);
+  std::array<Club, 2> clubs;
+  std::array<Draft, 2> teams;
+  for (unsigned t = 0; t < teams.size(); ++t)
+  {
+    for (unsigned i = 0; i < clubs[t].size(); ++i)
+      clubs[t][i] = {2, std::to_string(t) + "-" + std::to_string(i)};
+    teams[t].Bind(&clubs[t]);
+    Slots picks{0, 255, 2, 255, 255, 255, 255, 255, 255};
+    teams[t].Confirm(picks);
+    picks[1] = 2;
+    teams[t].Confirm(picks);
+    picks.fill(2);
+    teams[t].Confirm(picks);
+    for (unsigned i = 0; i < picks.size(); ++i)
+      teams[t].Sort(i, i);
+  }
+  EXPECT_EQ(teams[0].Identity(2, 2), "0-0");
+  EXPECT_EQ(teams[1].Identity(2, 2), "1-0");
+  teams[0].Swap(1, 2, true);
+  teams[1].Swap(1, 2, false);
+  EXPECT_EQ(teams[0].Identity(2, 2), "0-1");
+  EXPECT_EQ(teams[1].Identity(2, 2), "1-0");
+  EXPECT_EQ(teams[1].Identity(8, 2), "1-8");
+  EXPECT_TRUE(teams[0].Identity(8, 3).empty());
+  EXPECT_TRUE(teams[0].Identity(9, 2).empty());
+  teams[0].Bind(nullptr);
+  EXPECT_TRUE(teams[0].Identity(1, 2).empty());
+  EXPECT_EQ(teams[1].Identity(1, 2), "1-1");
 }
 
-TEST(NativeDraft, UndoDoesNotRenumberOtherPlayers)
+TEST(NativeDraft, SortUndoAndUnmatchedCharacters)
 {
+  Club club{};
+  club[0] = {1, "captain"};
+  club[1] = {2, "first"};
+  club[2] = {2, "second"};
+  club[3] = {5, "other"};
   Draft state;
-  Slots picks{0, 2, 2, 2, 255, 255, 255, 255, 255};
+  state.Bind(&club);
+  Slots picks{1, 2, 5, 2, 255, 255, 255, 255, 255};
   state.Confirm(picks);
-  picks[2] = 255;
+  picks[1] = 255;
   state.Confirm(picks);
-  picks[5] = 2;
+  picks[6] = 2;
   state.Confirm(picks);
   picks[4] = 2;
   state.Confirm(picks);
-  for (unsigned i = 0; i < picks.size(); ++i)
-    state.Sort(i, i);
-  EXPECT_EQ(state.Kit(1), 0u);
-  EXPECT_EQ(state.Kit(2), Unassigned);
-  EXPECT_EQ(state.Kit(3), 2u);
-  EXPECT_EQ(state.Kit(5), 1u);
-  EXPECT_EQ(state.Kit(4), Unassigned);
-  state.Swap(3, 255, true);
-  EXPECT_EQ(state.Kit(3), 2u);
+  state.Sort(0, 3);
+  state.Sort(1, 6);
+  state.Sort(2, 0);
+  state.Sort(3, 2);
+  state.Sort(4, 4);
+  EXPECT_EQ(state.Identity(0, 2), "second");
+  EXPECT_EQ(state.Identity(1, 2), "first");
+  EXPECT_EQ(state.Identity(2, 1), "captain");
+  EXPECT_EQ(state.Identity(3, 5), "other");
+  EXPECT_TRUE(state.Identity(4, 2).empty());
+  state.Swap(0, 255, true);
+  EXPECT_EQ(state.Kit(0, 2), 2u);
   state.Reset();
-  state.Sort(1, 1);
-  EXPECT_EQ(state.Kit(1), Unassigned);
-  EXPECT_EQ(state.Kit(255), Unassigned);
-}
-
-TEST(NativeDraft, BindStatsOnlyToTheSelectedTeamAndCharacter)
-{
-  draft.Reset();
-  draft.Confirm({0, 2, 2, 2, 3, 3, 3, 3, 3});
-  draft.Sort(0, 1);
-  active = true;
-  EXPECT_NE(Identity(0, 0, 2).find("native-dk-07"), std::string::npos);
-  EXPECT_TRUE(Identity(1, 0, 2).empty());
-  EXPECT_TRUE(Identity(0, 0, 3).empty());
-  EXPECT_TRUE(Identity(0, 1, 2).empty());
-  active = false;
-  EXPECT_TRUE(Identity(0, 0, 2).empty());
-  draft.Reset();
+  state.Sort(0, 3);
+  EXPECT_TRUE(state.Identity(0, 2).empty());
 }
 }  // namespace NativeAppearance

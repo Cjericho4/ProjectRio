@@ -4,18 +4,29 @@
 #include <algorithm>
 #include <array>
 #include <string>
-#include <string_view>
 
 namespace NativeAppearance
 {
 constexpr unsigned Unassigned = 9;
-constexpr std::array<std::string_view, 3> Numbers{"07", "42", "99"};
 using Slots = std::array<unsigned, 9>;
+
+struct Player
+{
+  unsigned character = 255;
+  std::string identity;
+};
+using Club = std::array<Player, 9>;
 
 class Draft
 {
 public:
   Draft() { Reset(); }
+
+  void Bind(const Club* club)
+  {
+    m_club = club;
+    Reset();
+  }
 
   void Reset()
   {
@@ -25,16 +36,19 @@ public:
 
   void Confirm(const Slots& characters)
   {
+    if (!m_club)
+      return;
     for (unsigned i = 0; i < characters.size(); ++i)
-      if (characters[i] != 2)
+      if (m_picks[i] != Unassigned && (*m_club)[m_picks[i]].character != characters[i])
         m_picks[i] = Unassigned;
     for (unsigned i = 0; i < characters.size(); ++i)
     {
-      if (characters[i] != 2 || m_picks[i] != Unassigned)
+      if (characters[i] == 255 || m_picks[i] != Unassigned)
         continue;
-      for (unsigned id = 0; id < Numbers.size(); ++id)
+      for (unsigned id = 0; id < m_club->size(); ++id)
       {
-        if (std::find(m_picks.begin(), m_picks.end(), id) == m_picks.end())
+        if ((*m_club)[id].character == characters[i] &&
+            std::find(m_picks.begin(), m_picks.end(), id) == m_picks.end())
         {
           m_picks[i] = id;
           break;
@@ -55,26 +69,28 @@ public:
       std::swap(m_lineup[from], m_lineup[to]);
   }
 
-  unsigned Kit(unsigned roster) const
+  unsigned Kit(unsigned roster, unsigned character) const
   {
-    return roster < m_lineup.size() ? m_lineup[roster] : Unassigned;
+    const unsigned kit = roster < m_lineup.size() ? m_lineup[roster] : Unassigned;
+    return m_club && kit != Unassigned && (*m_club)[kit].character == character ? kit : Unassigned;
+  }
+
+  std::string Identity(unsigned roster, unsigned character) const
+  {
+    const auto id = Kit(roster, character);
+    return id == Unassigned ? std::string{} : (*m_club)[id].identity;
   }
 
 private:
+  const Club* m_club = nullptr;
   Slots m_picks;
   Slots m_lineup;
 };
 
-inline Draft draft;
-inline bool active = false;
+inline std::array<Draft, 2> drafts;
 
 inline std::string Identity(unsigned team, unsigned roster, unsigned character)
 {
-  const unsigned kit = draft.Kit(roster);
-  if (!active || team != 0 || character != 2 || kit >= Numbers.size())
-    return {};
-  const std::string number(Numbers[kit]);
-  return "        \"LeaguePlayerID\": \"native-dk-" + number +
-         "\",\n        \"JerseyNumber\": \"" + number + "\",\n";
+  return team < drafts.size() ? drafts[team].Identity(roster, character) : std::string{};
 }
 }  // namespace NativeAppearance
