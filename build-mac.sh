@@ -8,7 +8,7 @@ BREW_PREFIX=$(brew --prefix)
 export LIBRARY_PATH=$LIBRARY_PATH:${BREW_PREFIX}/lib:/usr/local/lib:/usr/lib/
 
 QT_BREW_PATH=$(brew --prefix qt@6)
-CMAKE_FLAGS="-DQt6_DIR=${QT_BREW_PATH}/lib/cmake/Qt6 -DENABLE_NOGUI=false"
+CMAKE_FLAGS="-DQt6_DIR=${QT_BREW_PATH}/lib/cmake/Qt6 -DENABLE_NOGUI=false -DUSE_SYSTEM_SDL2=OFF"
 
 # Disable CMake's POST_BUILD codesign step. Any signature it produced would be
 # invalidated by the framework layout pass below, so we ad-hoc sign once at the
