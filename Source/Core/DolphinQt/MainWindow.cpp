@@ -1199,6 +1199,7 @@ void MainWindow::ShowRenderWidget()
   if (Config::Get(Config::MAIN_RENDER_TO_MAIN))
   {
     // If we're rendering to main, add it to the stack and update our title when necessary.
+    m_idle_title = windowTitle();
     m_rendering_to_main = true;
 
     m_stack->setCurrentIndex(m_stack->addWidget(m_render_widget));
@@ -1229,7 +1230,7 @@ void MainWindow::HideRenderWidget(bool reinit, bool is_exit)
     m_rendering_to_main = false;
     m_stack->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
     disconnect(Host::GetInstance(), &Host::RequestTitle, this, &MainWindow::setWindowTitle);
-    setWindowTitle(QString::fromStdString(Common::GetScmRevStr()));
+    setWindowTitle(m_idle_title);
   }
 
   // The following code works around a driver bug that would lead to Dolphin crashing when changing
