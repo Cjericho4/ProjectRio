@@ -1,6 +1,7 @@
 // Copyright 2010 Dolphin Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include "Core/HLE/NativePackage.h"
 #include "Core/NetPlayClient.h"
 
 #include <algorithm>
@@ -278,7 +279,7 @@ bool NetPlayClient::Connect()
 
   // send connect message
   sf::Packet packet;
-  packet << Common::GetScmRevGitStr();
+  packet << NativeAppearance::NetPlayVersion();
   packet << Common::GetNetplayDolphinVer();
   packet << m_player_name;
   packet << m_player_key;

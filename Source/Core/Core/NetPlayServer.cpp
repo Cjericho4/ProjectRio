@@ -1,6 +1,7 @@
 // Copyright 2010 Dolphin Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include "Core/HLE/NativePackage.h"
 #include "Core/NetPlayServer.h"
 
 #include <algorithm>
@@ -454,7 +455,7 @@ ConnectionError NetPlayServer::OnConnect(ENetPeer* incoming_connection, sf::Pack
 {
   std::string netplay_version;
   received_packet >> netplay_version;
-  if (netplay_version != Common::GetScmRevGitStr())
+  if (netplay_version != NativeAppearance::NetPlayVersion())
     return ConnectionError::VersionMismatch;
 
   if (m_is_running || m_start_pending)

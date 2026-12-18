@@ -1,4 +1,5 @@
 
+#include "Core/HLE/NativeDraft.h"
 #include "Core/MSBBroadcast.h"
 #include "Core/MSB_StatTracker.h"
 
@@ -1042,6 +1043,7 @@ std::string StatTracker::getStatJSON(bool inDecode, bool hide_riokey){
             json_stream << "      \"Team\": \""        << std::to_string(team) << "\",\n";
             json_stream << "      \"RosterID\": "      << std::to_string(roster) << ",\n";
             json_stream << "      \"CharID\": "        << decode("Character", char_summary.char_id, inDecode) << ",\n";
+            json_stream << NativeAppearance::Identity((team == 0 ? m_game_info.away_port : m_game_info.home_port) != m_game_info.team0_port, roster, char_summary.char_id);
             json_stream << "      \"Superstar\": "     << std::to_string(char_summary.is_starred) << ",\n";
             json_stream << "      \"Captain\": "       << std::to_string(roster == captain_roster_loc) << ",\n";
             json_stream << "      \"Fielding Hand\": " << decode("Hand", char_summary.fielding_hand, inDecode) << ",\n";
@@ -1412,6 +1414,7 @@ std::string StatTracker::getHUDJSON(std::string in_event_num, Event& in_curr_eve
             json_stream << "    \"Team\": \""        << std::to_string(team) << "\",\n";
             json_stream << "    \"RosterID\": "      << std::to_string(roster) << ",\n";
             json_stream << "    \"CharID\": "        << decode("Character", char_summary.char_id, inDecode) << ",\n";
+            json_stream << NativeAppearance::Identity((team == 0 ? m_game_info.away_port : m_game_info.home_port) != m_game_info.team0_port, roster, char_summary.char_id);
             json_stream << "    \"Superstar\": "     << std::to_string(char_summary.is_starred) << ",\n";
             json_stream << "    \"Captain\": "       << std::to_string(roster == captain_roster_loc) << ",\n";
             json_stream << "    \"Fielding Hand\": " << decode("Hand", char_summary.fielding_hand, inDecode) << ",\n";
