@@ -41,6 +41,28 @@ Rio writes `disconnected` on a quit, on an orderly stop or when the tracker dete
 A crash can leave the last snapshot on disk. A pause in play can also stop updates.
 Clear the overlay at the desk if the process exits without a stop signal.
 
+## Check the score after a play
+
+Use the team totals and both inning arrays from the same frame.
+Replace all four values when a new frame arrives.
+The final frame can change the score and keep the same event number.
+Do not add the RBI to the score.
+
+For a walk-off, compare the final frame with both game reports.
+Check the winning run in the home inning array.
+Check the same values in `hud.json` and `decoded.hud.json`.
+The totals at the top of each report include the last play.
+Each entry in `Events` keeps the score at the start of that play.
+
+| Frame | Event | Away | Home | Home ninth | Game over |
+| --- | --- | ---: | ---: | ---: | --- |
+| Before the pitch | `191a` | 1 | 1 | 1 | false |
+| Live update before the score changes | `191b` | 1 | 1 | 1 | false |
+| Confirmed finish | `191b` | 1 | 2 | 2 | true |
+
+The live update can already include the winning run.
+Accept the final frame in either case.
+
 ## Verify the writer
 
 Use a configured CMake build with tests enabled.

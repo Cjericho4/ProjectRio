@@ -819,14 +819,21 @@ public:
         std::optional<Contact> contact;
     };
 
+    struct Scoreboard
+    {
+        u16 away = 0;
+        u16 home = 0;
+        std::array<u16, 18> away_innings{};
+        std::array<u16, 18> home_innings{};
+    };
+
     struct Event{
         u16 event_num;
         bool pick_off_attempt = false;
 
         u8 inning;
         u8 half_inning;
-        u16 away_score;
-        u16 home_score;
+        Scoreboard scoreboard;
         u8 is_star_chance;
         u8 away_stars;
         u8 home_stars;
@@ -836,9 +843,6 @@ public:
         u8 pitcher_roster_loc;
         u8 batter_roster_loc;
         u8 catcher_roster_loc;
-
-        std::array<u16, 18> away_inning_scores = {};
-        std::array<u16, 18> home_inning_scores = {};
 
         u8 away_batter_roster_loc = 0; // Current batter for away team (persists when fielding)
         u8 home_batter_roster_loc = 0; // Current batter for home team (persists when fielding)
@@ -901,8 +905,7 @@ public:
         int lag_spikes = 0;
 
         //Auto capture
-        u16 away_score;
-        u16 home_score;
+        Scoreboard scoreboard;
 
         u8 stadium;
 
@@ -1264,6 +1267,8 @@ public:
     //Returns JSON, PathToWriteTo
     std::string getStatJSON(bool inDecode, bool hide_riokey = true);
     std::string getEventJSON(u16 in_event_num, Event& in_event, bool inDecode);
+    enum class HUDPhase { BeforePlay, AfterPlay, Final };
+    void publishHUD(HUDPhase phase);
     std::string getHUDJSON(std::string in_event_num, Event& in_curr_event, std::optional<Event> in_prev_event, bool inDecode);
     //Returns path to save json
     std::string getStatJsonPath(std::string prefix);

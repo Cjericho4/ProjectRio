@@ -175,6 +175,8 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
         }
     }
 
+    bool confirmed_game_over = false;
+
     //At Bat State Machine
     if (m_game_state == GAME_STATE::INGAME){
         switch(m_event_state){
@@ -197,6 +199,7 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
 
                     logEventState(guard, m_game_info.getCurrentEvent());
                     logGameInfo(guard);
+                    m_game_info.getCurrentEvent().scoreboard = m_game_info.scoreboard;
 
                     m_game_info.getCurrentEvent().runner_batter = logRunnerInfo(guard, 0);
                     m_game_info.getCurrentEvent().runner_1 = logRunnerInfo(guard, 1);
@@ -278,23 +281,7 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                     logGameInfo(guard);
 
                     if (m_game_info.getCurrentEvent().write_hud_ab.first) {
-                        if (!m_game_info.broadcast_disconnected && !NetPlay::NetPlay_IsDesyncDetected())
-                        {
-                            // decoded version
-                            std::string hud_file_path = File::GetUserPath(D_HUDFILES_IDX) + "decoded.hud.json";
-                            std::string json = getHUDJSON(std::to_string(m_game_info.event_num) + "a", m_game_info.getCurrentEvent(), m_game_info.previous_state, true);
-                            MSBBroadcast::Publish(MSBBroadcast::Frame(json, m_game_info.starting_hud_sha256));
-                            File::Delete(hud_file_path);
-                            File::WriteStringToFile(hud_file_path, json);
-
-                            // encoded version
-                            hud_file_path = File::GetUserPath(D_HUDFILES_IDX) + "hud.json";
-                            json = getHUDJSON(std::to_string(m_game_info.event_num) + "a", m_game_info.getCurrentEvent(), m_game_info.previous_state, false);
-                            File::Delete(hud_file_path);
-                            File::WriteStringToFile(hud_file_path, json);
-                        }
-
-                        //No longer need to write HUD B
+                        publishHUD(HUDPhase::BeforePlay);
                         m_game_info.getCurrentEvent().write_hud_ab.first = false;
                     }
 
@@ -466,23 +453,7 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                     //Store current state as previous state
                     m_game_info.previous_state = m_game_info.getCurrentEvent();
 
-                    if (!m_game_info.broadcast_disconnected && !NetPlay::NetPlay_IsDesyncDetected())
-                    {
-                        // decoded version
-                        std::string hud_file_path = File::GetUserPath(D_HUDFILES_IDX) + "decoded.hud.json";
-                        std::string json = getHUDJSON(std::to_string(m_game_info.event_num) + "b", m_game_info.getCurrentEvent(), m_game_info.previous_state, true);
-                        MSBBroadcast::Publish(MSBBroadcast::Frame(json, m_game_info.starting_hud_sha256));
-                        File::Delete(hud_file_path);
-                        File::WriteStringToFile(hud_file_path, json);
-
-                        // encoded version
-                        hud_file_path = File::GetUserPath(D_HUDFILES_IDX) + "hud.json";
-                        json = getHUDJSON(std::to_string(m_game_info.event_num) + "b", m_game_info.getCurrentEvent(), m_game_info.previous_state, false);
-                        File::Delete(hud_file_path);
-                        File::WriteStringToFile(hud_file_path, json);
-                    }
-
-                    //No longer need to write HUD B
+                    publishHUD(HUDPhase::AfterPlay);
                     m_game_info.getCurrentEvent().write_hud_ab.second = false;
                 }
 
@@ -506,12 +477,7 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                     std::cout << "Logging Final Result\n" << "Pickoff over\n\n";
                 }
                 else if ((PowerPC::MMU::HostRead_U8(guard, aGameControlStateCurr) == 0xE) || (PowerPC::MMU::HostRead_U8(guard, aEndOfGameFlag) == 1)){ //MVP screen
-                    if (!m_game_info.broadcast_disconnected && !NetPlay::NetPlay_IsDesyncDetected())
-                    {
-                        const auto final_hud = getHUDJSON(std::to_string(m_game_info.event_num) + "b",
-                            m_game_info.getCurrentEvent(), m_game_info.previous_state, true);
-                        MSBBroadcast::Publish(MSBBroadcast::Frame(final_hud, m_game_info.starting_hud_sha256, true));
-                    }
+                    confirmed_game_over = true;
                     m_event_state = EVENT_STATE::GAME_OVER;
                     std::cout << "Logging Final Result\n" << "Game Over\n\n";
                 }
@@ -575,6 +541,8 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
         case (GAME_STATE::INGAME):
             if (m_event_state == EVENT_STATE::GAME_OVER){
                 logGameInfo(guard);
+                if (confirmed_game_over)
+                    publishHUD(HUDPhase::Final);
                 std::cout << "Logging Character Stats\n";
 
                 std::string jsonPath = getStatJsonPath("decoded.");
@@ -657,8 +625,17 @@ void StatTracker::logGameInfo(const Core::CPUThreadGuard& guard){
     //    m_game_info.home_captain = PowerPC::MMU::HostRead_U8(aTeam0_Captain);
     //}
 
-    m_game_info.away_score = PowerPC::MMU::HostRead_U16(guard, aAwayTeam_Score);
-    m_game_info.home_score = PowerPC::MMU::HostRead_U16(guard, aHomeTeam_Score);
+    auto& score = m_game_info.scoreboard;
+    score.away = PowerPC::MMU::HostRead_U16(guard, aAwayTeam_Score);
+    score.home = PowerPC::MMU::HostRead_U16(guard, aHomeTeam_Score);
+    const u8 inning = m_game_info.currentEventVld() ? m_game_info.getCurrentEvent().inning : 0;
+    // Each team's total precedes 18 consecutive u16 inning scores.
+    for (u32 i = 0; i < inning && i < score.away_innings.size(); ++i)
+    {
+        const u32 offset = (i + 1) * sizeof(u16);
+        score.away_innings[i] = PowerPC::MMU::HostRead_U16(guard, aAwayTeam_Score + offset);
+        score.home_innings[i] = PowerPC::MMU::HostRead_U16(guard, aHomeTeam_Score + offset);
+    }
 
     for (int team=0; team < cNumOfTeams; ++team){
         for (int roster=0; roster < cRosterSize; ++roster){
@@ -734,10 +711,6 @@ void StatTracker::logEventState(const Core::CPUThreadGuard& guard, Event& in_eve
     in_event.inning          = PowerPC::MMU::HostRead_U8(guard, aAB_Inning);
     in_event.half_inning     = PowerPC::MMU::HostRead_U8(guard, aAB_HalfInning);
 
-    //Figure out scores
-    in_event.away_score = PowerPC::MMU::HostRead_U16(guard, aAwayTeam_Score);
-    in_event.home_score = PowerPC::MMU::HostRead_U16(guard, aHomeTeam_Score);
-
     in_event.balls           = PowerPC::MMU::HostRead_U8(guard, aAB_Balls);
     in_event.strikes         = PowerPC::MMU::HostRead_U8(guard, aAB_Strikes);
     in_event.outs            = PowerPC::MMU::HostRead_U8(guard, aAB_Outs);
@@ -772,13 +745,6 @@ void StatTracker::logEventState(const Core::CPUThreadGuard& guard, Event& in_eve
     // Track both teams' current batter positions so the fielding team's is preserved across half-innings
     in_event.away_batter_roster_loc = static_cast<u8>(PowerPC::MMU::HostRead_U32(guard, aAB_AwayBatter)) - 1;
     in_event.home_batter_roster_loc = static_cast<u8>(PowerPC::MMU::HostRead_U32(guard, aAB_HomeBatter)) - 1;
-
-    // Read per-inning scores for each team up to the current inning
-    // Memory layout: current score (u16) followed by 18 inning scores (u16 each)
-    for (u8 i = 0; i < in_event.inning && i < 18; ++i) {
-        in_event.away_inning_scores[i] = PowerPC::MMU::HostRead_U16(guard, aAwayTeam_Score + ((i + 1) * 2));
-        in_event.home_inning_scores[i] = PowerPC::MMU::HostRead_U16(guard, aHomeTeam_Score + ((i + 1) * 2));
-    }
 }
 
 void StatTracker::logContact(const Core::CPUThreadGuard& guard, Event& in_event){
@@ -1009,8 +975,8 @@ std::string StatTracker::getStatJSON(bool inDecode, bool hide_riokey){
     json_stream << "  \"Away Player\": \"" << away_player_info << "\",\n"; //TODO MAKE THIS AN ID
     json_stream << "  \"Home Player\": \"" << home_player_info << "\",\n";
 
-    json_stream << "  \"Away Score\": " << std::dec << m_game_info.away_score << ",\n";
-    json_stream << "  \"Home Score\": " << std::dec << m_game_info.home_score << ",\n";
+    json_stream << "  \"Away Score\": " << std::dec << m_game_info.scoreboard.away << ",\n";
+    json_stream << "  \"Home Score\": " << std::dec << m_game_info.scoreboard.home << ",\n";
 
     json_stream << "  \"Innings Selected\": " << std::to_string(m_game_info.innings_selected) << ",\n";
     json_stream << "  \"Innings Played\": " << std::to_string(m_game_info.innings_played) << ",\n";
@@ -1145,8 +1111,8 @@ std::string StatTracker::getStatJSON(bool inDecode, bool hide_riokey){
         json_stream << "      \"Event Num\": "               << std::to_string(event_num) << ",\n";
         json_stream << "      \"Inning\": "                  << std::to_string(event.inning) << ",\n";
         json_stream << "      \"Half Inning\": "             << std::to_string(event.half_inning) << ",\n";
-        json_stream << "      \"Away Score\": "              << std::dec << event.away_score << ",\n";
-        json_stream << "      \"Home Score\": "              << std::dec << event.home_score << ",\n";
+        json_stream << "      \"Away Score\": "              << std::dec << event.scoreboard.away << ",\n";
+        json_stream << "      \"Home Score\": "              << std::dec << event.scoreboard.home << ",\n";
         json_stream << "      \"Balls\": "                   << std::to_string(event.balls) << ",\n";
         json_stream << "      \"Strikes\": "                 << std::to_string(event.strikes) << ",\n";
         json_stream << "      \"Outs\": "                    << std::to_string(event.outs) << ",\n";
@@ -1334,6 +1300,21 @@ std::string StatTracker::getStatJSON(bool inDecode, bool hide_riokey){
     return json_stream.str();
 }
 
+void StatTracker::publishHUD(HUDPhase phase)
+{
+    if (m_game_info.broadcast_disconnected || NetPlay::NetPlay_IsDesyncDetected())
+        return;
+
+    const auto id = std::to_string(m_game_info.event_num) + (phase == HUDPhase::BeforePlay ? "a" : "b");
+    auto& event = m_game_info.getCurrentEvent();
+    const auto decoded = getHUDJSON(id, event, m_game_info.previous_state, true);
+    MSBBroadcast::Publish(MSBBroadcast::Frame(decoded, m_game_info.starting_hud_sha256,
+                                             phase == HUDPhase::Final));
+    const auto& directory = File::GetUserPath(D_HUDFILES_IDX);
+    MSBBroadcast::Write(directory + "decoded.hud.json", decoded);
+    MSBBroadcast::Write(directory + "hud.json", getHUDJSON(id, event, m_game_info.previous_state, false));
+}
+
 std::string StatTracker::getHUDJSON(std::string in_event_num, Event& in_curr_event, std::optional<Event> in_prev_event, bool inDecode){
     auto json_stream = MSBBroadcast::JsonStream();
 
@@ -1364,22 +1345,22 @@ std::string StatTracker::getHUDJSON(std::string in_event_num, Event& in_curr_eve
     json_stream << "  \"Home Port\": "               << std::to_string(m_game_info.home_port) << ",\n";
     json_stream << "  \"Inning\": "                  << std::to_string(in_curr_event.inning) << ",\n";
     json_stream << "  \"Half Inning\": "             << std::to_string(in_curr_event.half_inning) << ",\n";
-    json_stream << "  \"Away Score\": "              << std::dec << in_curr_event.away_score << ",\n";
-    json_stream << "  \"Home Score\": "              << std::dec << in_curr_event.home_score << ",\n";
-
+    const auto& score = m_game_info.scoreboard;
+    json_stream << "  \"Away Score\": " << std::dec << score.away << ",\n";
+    json_stream << "  \"Home Score\": " << std::dec << score.home << ",\n";
+    const auto write_innings = [&](const auto& innings) {
+        for (size_t i = 0; i < in_curr_event.inning && i < innings.size(); ++i)
+        {
+            if (i != 0)
+                json_stream << ", ";
+            json_stream << innings[i];
+        }
+        json_stream << "],\n";
+    };
     json_stream << "  \"Away Inning Scores\": [";
-    for (u8 i = 0; i < in_curr_event.inning && i < 18; ++i) {
-        json_stream << in_curr_event.away_inning_scores[i];
-        if (i < in_curr_event.inning - 1) json_stream << ", ";
-    }
-    json_stream << "],\n";
-
+    write_innings(score.away_innings);
     json_stream << "  \"Home Inning Scores\": [";
-    for (u8 i = 0; i < in_curr_event.inning && i < 18; ++i) {
-        json_stream << in_curr_event.home_inning_scores[i];
-        if (i < in_curr_event.inning - 1) json_stream << ", ";
-    }
-    json_stream << "],\n";
+    write_innings(score.home_innings);
 
     json_stream << "  \"Balls\": "                   << std::to_string(in_curr_event.balls) << ",\n";
     json_stream << "  \"Strikes\": "                 << std::to_string(in_curr_event.strikes) << ",\n";
@@ -2134,15 +2115,15 @@ void StatTracker::postOngoingGame(Event& in_curr_event){
 
     json_stream << "  \"Inning\": "       << std::to_string(in_curr_event.inning) << ",\n";
     json_stream << "  \"Half Inning\": "  << std::to_string(in_curr_event.half_inning) << ",\n";
-    json_stream << "  \"Away Score\": "   << std::dec << in_curr_event.away_score << ",\n";
-    json_stream << "  \"Home Score\": "   << std::dec << in_curr_event.home_score << ",\n";
+    json_stream << "  \"Away Score\": "   << std::dec << in_curr_event.scoreboard.away << ",\n";
+    json_stream << "  \"Home Score\": "   << std::dec << in_curr_event.scoreboard.home << ",\n";
     json_stream << "  \"Away Stars\": "   << std::to_string(in_curr_event.away_stars) << ",\n";
     json_stream << "  \"Home Stars\": "   << std::to_string(in_curr_event.home_stars) << ",\n";
     json_stream << "  \"Outs\": "         << std::to_string(in_curr_event.outs) << ",\n";
 
     json_stream << "  \"Away Inning Scores\": [";
     for (u8 i = 0; i < in_curr_event.inning && i < 18; ++i) {
-        json_stream << in_curr_event.away_inning_scores[i];
+        json_stream << in_curr_event.scoreboard.away_innings[i];
         if (i < in_curr_event.inning - 1) json_stream << ", ";
     }
     json_stream << "],\n";
@@ -2150,7 +2131,7 @@ void StatTracker::postOngoingGame(Event& in_curr_event){
     u8 home_inning_limit = (in_curr_event.half_inning == 0) ? in_curr_event.inning - 1 : in_curr_event.inning;
     json_stream << "  \"Home Inning Scores\": [";
     for (u8 i = 0; i < home_inning_limit && i < 18; ++i) {
-        json_stream << in_curr_event.home_inning_scores[i];
+        json_stream << in_curr_event.scoreboard.home_innings[i];
         if (i < home_inning_limit - 1) json_stream << ", ";
     }
     json_stream << "],\n";
@@ -2223,8 +2204,8 @@ void StatTracker::updateOngoingGame(Event& in_curr_event){
     json_stream << "  \"GameID\": \"" << m_game_info.game_id << "\",\n";
     json_stream << "  \"Inning\": "                  << std::to_string(in_curr_event.inning) << ",\n";
     json_stream << "  \"Half Inning\": "             << std::to_string(in_curr_event.half_inning) << ",\n";
-    json_stream << "  \"Away Score\": "              << std::dec << in_curr_event.away_score << ",\n";
-    json_stream << "  \"Home Score\": "              << std::dec << in_curr_event.home_score << ",\n";
+    json_stream << "  \"Away Score\": "              << std::dec << in_curr_event.scoreboard.away << ",\n";
+    json_stream << "  \"Home Score\": "              << std::dec << in_curr_event.scoreboard.home << ",\n";
     json_stream << "  \"Outs\": "                    << std::to_string(in_curr_event.outs) << ",\n";
     json_stream << "  \"Away Stars\": "              << std::to_string(in_curr_event.away_stars) << ",\n";
     json_stream << "  \"Home Stars\": "              << std::to_string(in_curr_event.home_stars) << ",\n";
@@ -2247,7 +2228,7 @@ void StatTracker::updateOngoingGame(Event& in_curr_event){
 
     json_stream << "  \"Away Inning Scores\": [";
     for (u8 i = 0; i < in_curr_event.inning && i < 18; ++i) {
-        json_stream << in_curr_event.away_inning_scores[i];
+        json_stream << in_curr_event.scoreboard.away_innings[i];
         if (i < in_curr_event.inning - 1) json_stream << ", ";
     }
     json_stream << "],\n";
@@ -2255,7 +2236,7 @@ void StatTracker::updateOngoingGame(Event& in_curr_event){
     u8 home_inning_limit = (in_curr_event.half_inning == 0) ? in_curr_event.inning - 1 : in_curr_event.inning;
     json_stream << "  \"Home Inning Scores\": [";
     for (u8 i = 0; i < home_inning_limit && i < 18; ++i) {
-        json_stream << in_curr_event.home_inning_scores[i];
+        json_stream << in_curr_event.scoreboard.home_innings[i];
         if (i < home_inning_limit - 1) json_stream << ", ";
     }
     json_stream << "],\n";
