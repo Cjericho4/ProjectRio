@@ -1100,7 +1100,8 @@ void NetPlayDialog::OnMsgChangeGame(const NetPlay::SyncIdentifier& sync_identifi
 void NetPlayDialog::UpdateLobbyLayout()
 {
   bool is_hosting = Settings::Instance().GetNetPlayServer() != nullptr;
-  if (m_current_game_name == "Mario Superstar Baseball (GYQE01)")
+  // Not the name, which a mod can change
+  if (m_current_game_identifier.game_id == "GYQE01")
   {
     if (is_hosting)
     {

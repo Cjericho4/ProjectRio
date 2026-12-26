@@ -798,9 +798,11 @@ void NetPlaySetupDialog::UpdateListBrowser()
 
     std::vector<std::string> game_tags = Config::LobbyNameVector(entry.name);
     std::string game_name;
-    if (entry.game_id == "Mario Superstar Baseball (GYQE01)")
+    // The session has the name that the host sees, which a mod can change, with the game ID in it
+    const std::string_view game_id = UICommon::GetGameIDFromNetPlayName(entry.game_id);
+    if (game_id == "GYQE01")
       game_name = "MSSB";
-    else if (entry.game_id == "Mario Golf: Toadstool Tour (GFTE01)")
+    else if (game_id == "GFTE01")
       game_name = "MGTT";
     else
       game_name = "Unknown";
