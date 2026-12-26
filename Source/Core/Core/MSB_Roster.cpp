@@ -294,6 +294,23 @@ bool HasDuplicateCharacters(const Roster& roster)
   });
 }
 
+void ReplaceCharacter(Player* player, std::optional<u8> char_id)
+{
+  if (player->char_id == char_id)
+    return;
+
+  // Keys in an empty place were written for whoever gets it, so they stay
+  if (player->char_id)
+    player->replaced_fields[*player->char_id] = std::exchange(player->unknown_fields, {});
+  player->char_id = char_id;
+  if (!char_id)
+    return;
+
+  const auto it = player->replaced_fields.find(*char_id);
+  if (it != player->replaced_fields.end())
+    player->unknown_fields = it->second;
+}
+
 std::string GenerateId()
 {
   std::array<u8, 16> bytes;

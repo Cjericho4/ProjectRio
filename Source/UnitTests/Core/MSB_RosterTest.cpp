@@ -4,7 +4,9 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "Common/FileUtil.h"
@@ -144,6 +146,46 @@ TEST(MSBRoster, KeepsUnknownFields)
   EXPECT_EQ(saved.get("Bench").serialize(), R"([{"CharID":3}])");
   EXPECT_EQ(saved.get("Players").get(0).get("Texture").to_str(), "retro");
   EXPECT_EQ(saved.get("Players").get(0).get("CharID").get<double>(), 6);
+}
+
+TEST(MSBRoster, UnknownFieldsBelongToTheCharacter)
+{
+  std::string error;
+  auto roster = MSBRoster::FromJson(
+      WithPlayers(R"([{"CharID": 6, "Player ID": "a"}, {"CharID": 6, "Player ID": "b"},
+                      {"Player ID": "c"}])"),
+      &error);
+  ASSERT_TRUE(roster) << error;
+  const std::string unchanged = MSBRoster::ToJson(*roster);
+  const auto saved_id = [&](size_t index) {
+    picojson::value saved;
+    EXPECT_EQ(picojson::parse(saved, MSBRoster::ToJson(*roster)), "");
+    const picojson::value& id = saved.get("Players").get(index).get("Player ID");
+    return id.is<std::string>() ? id.to_str() : "";
+  };
+
+  MSBRoster::ReplaceCharacter(&roster->players[0], MARIO);
+  EXPECT_EQ(saved_id(0), "");
+  EXPECT_EQ(saved_id(1), "b");
+
+  // They move with the player, and come back however many others were tried
+  std::swap(roster->players[0], roster->players[1]);
+  MSBRoster::ReplaceCharacter(&roster->players[1], std::nullopt);
+  EXPECT_EQ(saved_id(1), "");
+  MSBRoster::ReplaceCharacter(&roster->players[1], NON_CAPTAIN);
+  EXPECT_EQ(saved_id(1), "");
+  MSBRoster::ReplaceCharacter(&roster->players[1], YOSHI);
+  EXPECT_EQ(saved_id(1), "a");
+  std::swap(roster->players[0], roster->players[1]);
+  EXPECT_EQ(MSBRoster::ToJson(*roster), unchanged);
+
+  // The same character isn't a change
+  MSBRoster::ReplaceCharacter(&roster->players[0], YOSHI);
+  EXPECT_EQ(MSBRoster::ToJson(*roster), unchanged);
+
+  // Nobody was here before
+  MSBRoster::ReplaceCharacter(&roster->players[2], MARIO);
+  EXPECT_EQ(saved_id(2), "c");
 }
 
 TEST(MSBRoster, NewerFormatIsReadOnly)

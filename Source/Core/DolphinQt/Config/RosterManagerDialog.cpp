@@ -758,7 +758,7 @@ void RosterManagerDialog::SetCharacter(int index, std::optional<u8> char_id)
   MSBRoster::Player& player = m_roster.players[index];
   if (player.char_id != char_id)
   {
-    player.char_id = char_id;
+    MSBRoster::ReplaceCharacter(&player, char_id);
     if (char_id)
     {
       player.batting_hand = MSBRoster::GetDefaultBattingHand(*char_id);

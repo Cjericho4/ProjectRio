@@ -36,8 +36,12 @@ struct Player
   bool superstar = false;
   bool captain = false;
 
-  // Keys this version doesn't know, written back as they were.
+  // Keys this version doesn't know, written back as they were. They can say who the player is, so
+  // they belong to the character.
   picojson::object unknown_fields;
+  // The unknown fields of characters that were here before, for when one of them is picked again.
+  // Not saved.
+  std::map<u8, picojson::object> replaced_fields;
 };
 
 struct Roster
@@ -96,6 +100,9 @@ std::optional<Roster> FromJson(const std::string& json, std::string* error);
 std::vector<Problem> GetProblems(const Roster& roster);
 // Some game modes don't allow duplicates, so this is worth pointing out but isn't a problem.
 bool HasDuplicateCharacters(const Roster& roster);
+
+// Changes only the character and unknown_fields.
+void ReplaceCharacter(Player* player, std::optional<u8> char_id);
 
 std::string GenerateId();
 
