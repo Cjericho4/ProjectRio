@@ -38,8 +38,12 @@
 
 constexpr std::string_view s_format_prefix{"tex1_"};
 
+// Update can run on the CPU thread when a title loads, while the video thread searches for
+// textures. This protects the variables below.
+static std::mutex s_texture_lock;
+
 static std::unordered_map<std::string, std::shared_ptr<HiresTexture>> s_hires_texture_cache;
-static std::unordered_map<std::string, bool> s_hires_texture_id_to_arbmipmap;
+static TextureFileIndex s_texture_files;
 
 static auto s_file_library = std::make_shared<VideoCommon::DirectFilesystemAssetLibrary>();
 
@@ -50,41 +54,72 @@ namespace
 {
 std::pair<std::string, bool> GetNameArbPair(const TextureInfo& texture_info)
 {
-  if (s_hires_texture_id_to_arbmipmap.empty())
+  if (s_texture_files.empty())
     return {"", false};
 
   const auto texture_name_details = texture_info.CalculateTextureName();
   // look for an exact match first
   const std::string full_name = texture_name_details.GetFullName();
-  if (auto iter = s_hires_texture_id_to_arbmipmap.find(full_name);
-      iter != s_hires_texture_id_to_arbmipmap.end())
+  if (auto iter = s_texture_files.find(full_name); iter != s_texture_files.end())
   {
-    return {full_name, iter->second};
+    return {full_name, iter->second.has_arbitrary_mipmaps};
   }
 
   // Single wildcard ignoring the tlut hash
   const std::string texture_name_single_wildcard_tlut =
       fmt::format("{}_{}_$_{}", texture_name_details.base_name, texture_name_details.texture_name,
                   texture_name_details.format_name);
-  if (auto iter = s_hires_texture_id_to_arbmipmap.find(texture_name_single_wildcard_tlut);
-      iter != s_hires_texture_id_to_arbmipmap.end())
+  if (auto iter = s_texture_files.find(texture_name_single_wildcard_tlut);
+      iter != s_texture_files.end())
   {
-    return {texture_name_single_wildcard_tlut, iter->second};
+    return {texture_name_single_wildcard_tlut, iter->second.has_arbitrary_mipmaps};
   }
 
   // Single wildcard ignoring the texture hash
   const std::string texture_name_single_wildcard_tex =
       fmt::format("{}_${}_{}", texture_name_details.base_name, texture_name_details.tlut_name,
                   texture_name_details.format_name);
-  if (auto iter = s_hires_texture_id_to_arbmipmap.find(texture_name_single_wildcard_tex);
-      iter != s_hires_texture_id_to_arbmipmap.end())
+  if (auto iter = s_texture_files.find(texture_name_single_wildcard_tex);
+      iter != s_texture_files.end())
   {
-    return {texture_name_single_wildcard_tex, iter->second};
+    return {texture_name_single_wildcard_tex, iter->second.has_arbitrary_mipmaps};
   }
 
   return {"", false};
 }
 }  // namespace
+
+TextureFileIndex IndexTextureFiles(const std::vector<std::string>& directories,
+                                   std::vector<std::string>* directories_with_duplicates)
+{
+  const std::vector<std::string> extensions{".png", ".dds"};
+  TextureFileIndex index;
+
+  for (const auto& directory : directories)
+  {
+    bool has_duplicates = false;
+    for (auto& path : Common::DoFileSearch({directory}, extensions, /*recursive*/ true))
+    {
+      std::string filename;
+      SplitPath(path, nullptr, &filename, nullptr);
+      if (filename.substr(0, s_format_prefix.length()) != s_format_prefix)
+        continue;
+
+      const size_t arb_index = filename.rfind("_arb");
+      const bool has_arbitrary_mipmaps = arb_index != std::string::npos;
+      if (has_arbitrary_mipmaps)
+        filename.erase(arb_index, 4);
+
+      if (!index.try_emplace(filename, TextureFile{std::move(path), has_arbitrary_mipmaps}).second)
+        has_duplicates = true;
+    }
+
+    if (has_duplicates && directories_with_duplicates)
+      directories_with_duplicates->push_back(directory);
+  }
+
+  return index;
+}
 
 void HiresTexture::Init()
 {
@@ -107,7 +142,7 @@ void HiresTexture::Update()
   const std::string& game_id = SConfig::GetInstance().GetGameID();
 
   // Build an ORDERED list of texture directories. Earlier entries win on hash conflict
-  // (try_emplace below is first-insert-wins), so the priority order is:
+  // (IndexTextureFiles is first-insert-wins), so the priority order is:
   //   1. Each active texture pack, in user-configured order (top of UI list = first here).
   //   2. The standard User/Load/Textures/<game_id>/ fallback (always-on lowest priority).
   std::vector<std::string> texture_directories;
@@ -155,56 +190,47 @@ void HiresTexture::Update()
   for (const auto& dir : custom_dirs)
     texture_directories.push_back(dir);
 
-  const std::vector<std::string> extensions{".png", ".dds"};
+  std::vector<std::string> directories_with_duplicates;
+  TextureFileIndex texture_files =
+      IndexTextureFiles(texture_directories, &directories_with_duplicates);
+  for (const auto& directory : directories_with_duplicates)
+    ERROR_LOG_FMT(VIDEO, "One or more textures at path '{}' were already inserted", directory);
 
-  auto& system = Core::System::GetInstance();
+  auto& asset_loader = Core::System::GetInstance().GetCustomAssetLoader();
 
-  for (const auto& texture_directory : texture_directories)
+  std::lock_guard lk(s_texture_lock);
+
+  // Starting a game gets here twice, once when the video backend starts and once when the title
+  // loads. Replace the results of the last search instead of adding to them. Otherwise every
+  // texture looks like a duplicate of itself and textures of the last title stay active.
+  std::swap(s_texture_files, texture_files);
+  const TextureFileIndex& old_texture_files = texture_files;
+  const auto old_cache = std::exchange(s_hires_texture_cache, {});
+
+  for (const auto& [filename, file] : s_texture_files)
   {
-    const auto texture_paths =
-        Common::DoFileSearch({texture_directory}, extensions, /*recursive*/ true);
+    // Since this is just a texture (single file) the mapper doesn't really matter
+    // just provide a string
+    s_file_library->SetAssetIDMapData(filename, std::map<std::string, std::filesystem::path>{
+                                                    {"texture", StringToPath(file.path)}});
 
-    bool failed_insert = false;
-    for (auto& path : texture_paths)
+    if (!g_ActiveConfig.bCacheHiresTextures)
+      continue;
+
+    // Don't load a file again if it's already cached
+    const auto old_texture = old_cache.find(filename);
+    const auto old_file = old_texture_files.find(filename);
+    if (old_texture != old_cache.end() && old_file != old_texture_files.end() &&
+        old_file->second == file)
     {
-      std::string filename;
-      SplitPath(path, nullptr, &filename, nullptr);
-
-      if (filename.substr(0, s_format_prefix.length()) == s_format_prefix)
-      {
-        const size_t arb_index = filename.rfind("_arb");
-        const bool has_arbitrary_mipmaps = arb_index != std::string::npos;
-        if (has_arbitrary_mipmaps)
-          filename.erase(arb_index, 4);
-
-        const auto [it, inserted] =
-            s_hires_texture_id_to_arbmipmap.try_emplace(filename, has_arbitrary_mipmaps);
-        if (!inserted)
-        {
-          failed_insert = true;
-        }
-        else
-        {
-          // Since this is just a texture (single file) the mapper doesn't really matter
-          // just provide a string
-          s_file_library->SetAssetIDMapData(filename, std::map<std::string, std::filesystem::path>{
-                                                          {"texture", StringToPath(path)}});
-
-          if (g_ActiveConfig.bCacheHiresTextures)
-          {
-            auto hires_texture = std::make_shared<HiresTexture>(
-                has_arbitrary_mipmaps,
-                system.GetCustomAssetLoader().LoadGameTexture(filename, s_file_library));
-            s_hires_texture_cache.try_emplace(filename, std::move(hires_texture));
-          }
-        }
-      }
+      s_hires_texture_cache.emplace(filename, old_texture->second);
     }
-
-    if (failed_insert)
+    else
     {
-      ERROR_LOG_FMT(VIDEO, "One or more textures at path '{}' were already inserted",
-                    texture_directory);
+      s_hires_texture_cache.emplace(
+          filename,
+          std::make_shared<HiresTexture>(file.has_arbitrary_mipmaps,
+                                         asset_loader.LoadGameTexture(filename, s_file_library)));
     }
   }
 
@@ -215,20 +241,21 @@ void HiresTexture::Update()
   }
   else
   {
-    OSD::AddMessage(
-        fmt::format("Found '{}' custom textures", s_hires_texture_id_to_arbmipmap.size()), 10000);
+    OSD::AddMessage(fmt::format("Found '{}' custom textures", s_texture_files.size()), 10000);
   }
 }
 
 void HiresTexture::Clear()
 {
+  std::lock_guard lk(s_texture_lock);
   s_hires_texture_cache.clear();
-  s_hires_texture_id_to_arbmipmap.clear();
+  s_texture_files.clear();
   s_file_library = std::make_shared<VideoCommon::DirectFilesystemAssetLibrary>();
 }
 
 std::shared_ptr<HiresTexture> HiresTexture::Search(const TextureInfo& texture_info)
 {
+  std::lock_guard lk(s_texture_lock);
   const auto [base_filename, has_arb_mipmaps] = GetNameArbPair(texture_info);
   if (base_filename == "")
     return nullptr;

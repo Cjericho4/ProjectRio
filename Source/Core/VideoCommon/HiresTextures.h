@@ -6,6 +6,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "Common/CommonTypes.h"
@@ -75,6 +76,22 @@ TexturePackGame ResolvePackGame(const std::string& pack_name);
 // shipped built-ins are all stadium themes for Mario Superstar Baseball; returns Any for any
 // pack not in that list. Used as a fallback when no override or pack.json declares a game.
 TexturePackGame GetBuiltinDefaultGame(const std::string& pack_name);
+
+struct TextureFile
+{
+  std::string path;
+  bool has_arbitrary_mipmaps = false;
+
+  bool operator==(const TextureFile&) const = default;
+};
+
+// Custom texture files by the name of the texture they replace
+using TextureFileIndex = std::unordered_map<std::string, TextureFile>;
+
+// Finds all custom textures. If a texture is in more than one file, the first directory wins. The
+// other directories are added to directories_with_duplicates.
+TextureFileIndex IndexTextureFiles(const std::vector<std::string>& directories,
+                                   std::vector<std::string>* directories_with_duplicates = nullptr);
 
 class HiresTexture
 {
