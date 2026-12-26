@@ -51,7 +51,7 @@ QSize RosterDiamondWidget::sizeHint() const
   return {512, 320};
 }
 
-void RosterDiamondWidget::SetRoster(const MSBRoster::Roster& roster)
+void RosterDiamondWidget::SetRoster(const MSBRoster::Roster& roster, const QStringList& labels)
 {
   m_markers.clear();
   for (int position = 0; position < MSBRoster::NUM_POSITIONS; position++)
@@ -66,10 +66,11 @@ void RosterDiamondWidget::SetRoster(const MSBRoster::Roster& roster)
       QString name;
       if (player.char_id)
         name = QString::fromStdString(MSBRoster::GetCharacterNames().at(*player.char_id));
-      m_markers.push_back({position, static_cast<int>(i), stack++, name});
+      const int index = static_cast<int>(i);
+      m_markers.push_back({position, index, stack++, name, labels.value(index)});
     }
     if (stack == 0)
-      m_markers.push_back({position, -1, 0, QString{}});
+      m_markers.push_back({position, -1, 0, QString{}, QString{}});
   }
   update();
 }
@@ -189,12 +190,16 @@ void RosterDiamondWidget::paintEvent(QPaintEvent*)
     const double margin = rect.width() * 0.04;
     const QRectF text_rect = rect.adjusted(margin, 0, -margin, 0);
     const double split = rect.height() * 0.42;
+    const QString name = marker.name.isEmpty() ? tr("No character") : marker.name;
+    const bool has_label = !marker.label.isEmpty();
+    const QString top = has_label ? QStringLiteral("%1 - %2").arg(position, name) : position;
     painter.setFont(label_font);
     painter.drawText(QRectF(text_rect.topLeft(), QSizeF(text_rect.width(), split)),
-                     Qt::AlignHCenter | Qt::AlignBottom, position);
+                     Qt::AlignHCenter | Qt::AlignBottom,
+                     QFontMetricsF(label_font).elidedText(top, Qt::ElideRight, text_rect.width()));
 
-    const QString name = marker.name.isEmpty() ? tr("No character") : marker.name;
-    const QString text = QStringLiteral("%1. %2").arg(marker.player + 1).arg(name);
+    const QString text = QStringLiteral("%1. %2").arg(QString::number(marker.player + 1),
+                                                      has_label ? marker.label : name);
     painter.setFont(name_font);
     painter.drawText(QRectF(text_rect.left(), text_rect.top() + split, text_rect.width(),
                             rect.height() - split),

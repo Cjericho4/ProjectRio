@@ -7,6 +7,7 @@
 
 #include <QRectF>
 #include <QString>
+#include <QStringList>
 #include <QWidget>
 
 namespace MSBRoster
@@ -22,7 +23,8 @@ class RosterDiamondWidget final : public QWidget
 public:
   explicit RosterDiamondWidget(QWidget* parent = nullptr);
 
-  void SetRoster(const MSBRoster::Roster& roster);
+  // labels says who each player is, in batting order. An empty one leaves only the character.
+  void SetRoster(const MSBRoster::Roster& roster, const QStringList& labels = {});
   // The player's place in the batting order from 0, or -1 for none.
   void SetSelectedPlayer(int index);
 
@@ -42,6 +44,7 @@ private:
     int player;  // -1 when nobody plays here
     int stack;   // Counts up when a file puts several players at one position
     QString name;
+    QString label;
   };
 
   QRectF FieldRect() const;

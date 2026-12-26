@@ -106,6 +106,10 @@ LoadResult LoadAll();
 bool Save(Roster* roster);
 bool Delete(const Roster& roster);
 
+// The player's number and name, like "#19 Rocky". Empty if the roster has neither. Rosters come
+// from other people too, so clean this up before showing it.
+std::string GetPlayerLabel(const Player& player);
+
 const std::map<u8, std::string>& GetCharacterNames();
 const std::map<u8, std::string>& GetPositionNames();
 const std::map<u32, std::string>& GetLogoNames();

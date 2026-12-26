@@ -37,6 +37,10 @@ constexpr char KEY_FIELDING_HAND[] = "Fielding Hand";
 constexpr char KEY_SUPERSTAR[] = "Superstar";
 constexpr char KEY_CAPTAIN[] = "Captain";
 
+// Other programs write these, as text. They stay in unknown_fields.
+constexpr char KEY_PLAYER_NAME[] = "Player Name";
+constexpr char KEY_JERSEY_NUMBER[] = "Jersey Number";
+
 constexpr u8 MAX_CHAR_ID = 0x35;
 constexpr u8 MAX_LOGO = 0x2F;
 
@@ -377,6 +381,24 @@ bool Save(Roster* roster)
 bool Delete(const Roster& roster)
 {
   return !roster.path.empty() && File::Delete(roster.path);
+}
+
+std::string GetPlayerLabel(const Player& player)
+{
+  const auto text = [&player](const char* key) {
+    const auto it = player.unknown_fields.find(key);
+    return it != player.unknown_fields.end() && it->second.is<std::string>() ?
+               std::string(StripWhitespace(it->second.get<std::string>())) :
+               std::string{};
+  };
+
+  std::string label = text(KEY_JERSEY_NUMBER);
+  if (!label.empty())
+    label.insert(0, "#");
+  const std::string name = text(KEY_PLAYER_NAME);
+  if (!label.empty() && !name.empty())
+    label += ' ';
+  return label + name;
 }
 
 const std::map<u8, std::string>& GetCharacterNames()

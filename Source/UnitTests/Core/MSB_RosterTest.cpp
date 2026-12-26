@@ -258,6 +258,30 @@ TEST(MSBRoster, NoticesDuplicateCharacters)
   EXPECT_FALSE(MSBRoster::HasDuplicateCharacters({}));
 }
 
+TEST(MSBRoster, PlayerLabel)
+{
+  std::string error;
+  const auto roster = MSBRoster::FromJson(
+      WithPlayers(R"([{"CharID": 6, "Player Name": "Rocky", "Jersey Number": "19"},
+                      {"CharID": 6, "Player Name": "Coco"}, {"CharID": 6, "Jersey Number": "07"},
+                      {"CharID": 6, "Player Name": "", "Jersey Number": " "}, {"CharID": 6},
+                      {"CharID": 6, "Player Name": 5, "Jersey Number": []},
+                      {"CharID": 6, "Player Name": null, "Jersey Number": {}}])"),
+      &error);
+  ASSERT_TRUE(roster) << error;
+
+  std::vector<std::string> labels;
+  for (const MSBRoster::Player& player : roster->players)
+    labels.push_back(MSBRoster::GetPlayerLabel(player));
+  EXPECT_EQ(labels, (std::vector<std::string>{"#19 Rocky", "Coco", "#07", "", "", "", "", "", ""}));
+
+  // Showing them doesn't change the file
+  picojson::value saved;
+  ASSERT_EQ(picojson::parse(saved, MSBRoster::ToJson(*roster)), "");
+  EXPECT_EQ(saved.get("Players").get(0).get("Player Name").to_str(), "Rocky");
+  EXPECT_EQ(saved.get("Players").get(0).get("Jersey Number").to_str(), "19");
+}
+
 TEST(MSBRoster, GameData)
 {
   EXPECT_EQ(MSBRoster::GetCharacterNames().size(), 54u);

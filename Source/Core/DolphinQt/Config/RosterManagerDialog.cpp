@@ -33,6 +33,7 @@ namespace
 enum Column
 {
   COLUMN_CHARACTER,
+  COLUMN_PLAYER,
   COLUMN_POSITION,
   COLUMN_BATS,
   COLUMN_THROWS,
@@ -44,6 +45,7 @@ enum Column
 constexpr int PATH_ROLE = Qt::UserRole;
 constexpr int NAME_ROLE = Qt::UserRole + 1;
 constexpr int MAX_NAME_LENGTH = 64;
+constexpr int MAX_LABEL_LENGTH = 40;
 
 // Which row of the lineup a control is in
 constexpr char ROW_PROPERTY[] = "roster_row";
@@ -57,6 +59,29 @@ std::optional<u8> CurrentValue(const QComboBox* combo)
 void ShowValue(QComboBox* combo, std::optional<u8> value)
 {
   combo->setCurrentIndex(value ? combo->findData(static_cast<uint>(*value)) : -1);
+}
+
+// Other people's text, so this makes it one short line without control characters.
+QString CleanLabel(const std::string& label)
+{
+  QString text;
+  for (const QChar c : QString::fromStdString(label).simplified())
+  {
+    if (c.category() != QChar::Other_Control && c.category() != QChar::Other_Format)
+      text += c;
+  }
+  text.truncate(MAX_LABEL_LENGTH);
+  if (!text.isEmpty() && text.back().isHighSurrogate())
+    text.chop(1);
+  return text;
+}
+
+QStringList PlayerLabels(const MSBRoster::Roster& roster)
+{
+  QStringList labels;
+  for (const MSBRoster::Player& player : roster.players)
+    labels << CleanLabel(MSBRoster::GetPlayerLabel(player));
+  return labels;
 }
 
 QWidget* Centered(QWidget* widget)
@@ -161,11 +186,12 @@ QWidget* RosterManagerDialog::CreateEditorPane()
   top->addWidget(m_logo);
 
   m_table = new QTableWidget(static_cast<int>(MSBRoster::PLAYERS_PER_ROSTER), NUM_COLUMNS);
-  m_table->setHorizontalHeaderLabels(
-      {tr("Character"), tr("Position"), tr("Bats"), tr("Throws"), tr("Star"), tr("Captain")});
+  m_table->setHorizontalHeaderLabels({tr("Character"), tr("Player"), tr("Position"), tr("Bats"),
+                                      tr("Throws"), tr("Star"), tr("Captain")});
   m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
   m_table->setSelectionMode(QAbstractItemView::SingleSelection);
   m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+  m_table->setWordWrap(false);
   m_table->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
   m_table->horizontalHeader()->setSectionsClickable(false);
   m_table->verticalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
@@ -181,6 +207,8 @@ QWidget* RosterManagerDialog::CreateEditorPane()
     m_table->setColumnWidth(i, m_table->columnWidth(i) + COLUMN_PADDING);
   m_table->horizontalHeader()->setSectionResizeMode(QHeaderView::Fixed);
   m_table->horizontalHeader()->setSectionResizeMode(COLUMN_CHARACTER, QHeaderView::Stretch);
+  m_table->setColumnWidth(COLUMN_PLAYER, m_table->fontMetrics().averageCharWidth() * 24);
+  m_table->setColumnHidden(COLUMN_PLAYER, true);
   // Wide enough for the longest character name
   m_table->setMinimumWidth(m_table->horizontalHeader()->length() +
                            m_table->verticalHeader()->sizeHint().width() +
@@ -268,6 +296,7 @@ void RosterManagerDialog::CreateRow(int index)
   row.captain->setAutoExclusive(false);
 
   m_table->setCellWidget(index, COLUMN_CHARACTER, row.character);
+  m_table->setItem(index, COLUMN_PLAYER, new QTableWidgetItem);
   m_table->setCellWidget(index, COLUMN_POSITION, row.position);
   m_table->setCellWidget(index, COLUMN_BATS, row.bats);
   m_table->setCellWidget(index, COLUMN_THROWS, row.throws);
@@ -476,8 +505,11 @@ void RosterManagerDialog::UpdateEditor()
 {
   m_logo->setCurrentIndex(m_roster.logo ? m_logo->findData(static_cast<uint>(*m_roster.logo)) : 0);
 
+  const QStringList labels = PlayerLabels(m_roster);
   for (size_t i = 0; i < m_rows.size(); i++)
   {
+    m_table->item(static_cast<int>(i), COLUMN_PLAYER)->setText(labels[i]);
+
     const Row& row = m_rows[i];
     const MSBRoster::Player& player = m_roster.players[i];
     const bool has_character = player.char_id.has_value();
@@ -502,6 +534,17 @@ void RosterManagerDialog::UpdateEditor()
                                 tr("This character can't be a captain"));
   }
 
+  // Only takes up room when a roster says who its players are
+  const bool show_labels = !labels.join(QString{}).isEmpty();
+  if (m_table->isColumnHidden(COLUMN_PLAYER) == show_labels)
+  {
+    // A hidden column has no width
+    const int old_width = m_table->columnWidth(COLUMN_PLAYER);
+    m_table->setColumnHidden(COLUMN_PLAYER, !show_labels);
+    m_table->setMinimumWidth(m_table->minimumWidth() - old_width +
+                             m_table->columnWidth(COLUMN_PLAYER));
+  }
+
   UpdateSummary();
 }
 
@@ -517,7 +560,7 @@ void RosterManagerDialog::UpdateSummary()
   m_save_button->setEnabled(can_edit && unsaved);
   m_revert_button->setEnabled(can_edit && unsaved);
 
-  m_diamond->SetRoster(m_roster);
+  m_diamond->SetRoster(m_roster, PlayerLabels(m_roster));
 
   if (!open)
     m_status->setText(tr("Press New to make your first roster."));
