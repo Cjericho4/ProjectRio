@@ -47,6 +47,15 @@ public:
   std::shared_ptr<MaterialAsset> LoadMaterial(const CustomAssetLibrary::AssetID& asset_id,
                                               std::shared_ptr<CustomAssetLibrary> library);
 
+  struct MemoryUsage
+  {
+    std::size_t assets = 0;
+    std::size_t bytes = 0;
+  };
+
+  // Returns the number and total size of the loaded assets that are being watched for changes
+  MemoryUsage GetMemoryUsage() const;
+
 private:
   // TODO C++20: use a 'derived_from' concept against 'CustomAsset' when available
   template <typename AssetType>
@@ -55,6 +64,7 @@ private:
                     std::map<CustomAssetLibrary::AssetID, std::weak_ptr<AssetType>>& asset_map,
                     std::shared_ptr<CustomAssetLibrary> library)
   {
+    std::lock_guard lk(m_asset_load_lock);
     auto [it, inserted] = asset_map.try_emplace(asset_id);
     if (!inserted)
     {
@@ -62,18 +72,27 @@ private:
       if (shared)
         return shared;
     }
-    std::shared_ptr<AssetType> ptr(new AssetType(std::move(library), asset_id), [&](AssetType* a) {
-      {
-        std::lock_guard lk(m_asset_load_lock);
-        m_total_bytes_loaded -= a->GetByteSizeInMemory();
-        m_assets_to_monitor.erase(a->GetAssetId());
-      }
+    const auto deleter = [this](AssetType* a) {
+      StopTracking(a);
       delete a;
-    });
+    };
+    std::shared_ptr<AssetType> ptr(new AssetType(std::move(library), asset_id), deleter);
     it->second = ptr;
     m_asset_load_thread.Push(it->second);
     return ptr;
   }
+
+  // Adds a loaded asset to the memory total and starts watching it for changes.
+  // Returns false if there is not enough memory left.
+  bool StartTracking(const std::shared_ptr<CustomAsset>& asset);
+
+  // Removes an asset that is about to be deleted. Does nothing if the asset isn't tracked.
+  void StopTracking(const CustomAsset* asset);
+
+  // Updates the memory total after a tracked asset was loaded again
+  void UpdateTrackedSize(const CustomAsset& asset);
+
+  void ReloadChangedAssets();
 
   static constexpr auto TIME_BETWEEN_ASSET_MONITOR_CHECKS = std::chrono::milliseconds{500};
 
@@ -86,11 +105,19 @@ private:
   std::size_t m_total_bytes_loaded = 0;
   std::size_t m_max_memory_available = 0;
 
-  std::map<CustomAssetLibrary::AssetID, std::weak_ptr<CustomAsset>> m_assets_to_monitor;
+  struct TrackedAsset
+  {
+    std::weak_ptr<CustomAsset> asset;
+    std::size_t bytes = 0;
+  };
 
-  // Use a recursive mutex to handle the scenario where an asset goes out of scope while
-  // iterating over the assets to monitor which calls the lock above in 'LoadOrCreateAsset'
-  std::recursive_mutex m_asset_load_lock;
+  // The key is the object and not the asset id. A new asset can be created with the id of an asset
+  // that is still being deleted. The two must not replace or remove each other's entry.
+  std::map<const CustomAsset*, TrackedAsset> m_tracked_assets;
+
+  // Protects everything above that isn't a thread. The last reference to an asset can be released
+  // on any thread and the deleter takes this lock, so never release a reference while holding it.
+  mutable std::mutex m_asset_load_lock;
   Common::WorkQueueThread<std::weak_ptr<CustomAsset>> m_asset_load_thread;
 };
 }  // namespace VideoCommon
