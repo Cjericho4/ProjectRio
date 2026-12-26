@@ -65,3 +65,15 @@ int ModalMessageBox::warning(QWidget* parent, const QString& title, const QStrin
   return ExecMessageBox(QMessageBox::Warning, parent, title, text, buttons, default_button,
                         modality);
 }
+
+void ModalMessageBox::DismissAll(QWidget* parent)
+{
+  for (QMessageBox* const box :
+       parent->findChildren<QMessageBox*>(QString{}, Qt::FindDirectChildrenOnly))
+  {
+    // This ends the box's event loop, but exec() only returns once we have returned to that loop.
+    // The box has to outlive the widget until then.
+    box->reject();
+    box->setParent(nullptr);
+  }
+}
