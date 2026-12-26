@@ -26,8 +26,10 @@ std::chrono::system_clock::time_point FileTimeToSysTime(std::filesystem::file_ti
 #else
   // Note: all compilers should switch to chrono::clock_cast
   // once it is available for use
-  const auto system_time_now = std::chrono::system_clock::now();
-  const auto file_time_now = decltype(file_time)::clock::now();
+  // Read the clocks only once. The time between the two calls is different each time, so the same file
+  // would seem to change and its asset would be loaded again.
+  static const auto system_time_now = std::chrono::system_clock::now();
+  static const auto file_time_now = decltype(file_time)::clock::now();
   return std::chrono::time_point_cast<std::chrono::system_clock::duration>(
       file_time - file_time_now + system_time_now);
 #endif
