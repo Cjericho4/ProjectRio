@@ -1152,8 +1152,8 @@ public:
             }
         }
         
-        //Scans field to see who is playing which position and increments counts for positions
-        void evaluateFielders(const Core::CPUThreadGuard& guard) {
+        //Reads who is playing which position. Players can be swapped every time the game is paused
+        void readPositions(const Core::CPUThreadGuard& guard) {
             for (u8 pos=0; pos < cRosterSize; ++pos){
                 u32 aFielderRosterLoc_calc = aBattingOrderAndPosition_Away + (pos * cRoster_Offset) + (10 * cRoster_Offset * team_id) + cBattingOrderAndPosition_Offset;
 
@@ -1166,9 +1166,15 @@ public:
                                 << " to " << cPosition.at(fielder_loc) << std::endl;
                     fielder_map[pos].current_pos = fielder_loc;
                 }
+            }
+        }
 
+        //Scans field to see who is playing which position and increments counts for positions
+        void evaluateFielders(const Core::CPUThreadGuard& guard) {
+            readPositions(guard);
+            for (u8 pos=0; pos < cRosterSize; ++pos){
                 //Increment the number of pitches this player has seen at this position
-                ++fielder_map[pos].pitch_count_by_position[fielder_loc];
+                ++fielder_map[pos].pitch_count_by_position[fielder_map[pos].current_pos];
                 //std::cout << " Team=" << std::to_string(team_id) << " RosterLoc=" << std::to_string(roster_loc)
                 //          << " Pos=" << std::to_string(pos) << "++" << std::endl; 
             }
