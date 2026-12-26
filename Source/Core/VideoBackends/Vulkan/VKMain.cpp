@@ -245,6 +245,11 @@ bool VideoBackend::Initialize(const WindowSystemInfo& wsi)
 
 void VideoBackend::Shutdown()
 {
+  // vkDeviceWaitIdle doesn't cover a present that is still queued on the submission thread, and
+  // ShutdownShared destroys the swap chain that it uses.
+  if (g_command_buffer_mgr)
+    g_command_buffer_mgr->WaitForWorkerThreadIdle();
+
   if (g_vulkan_context)
     vkDeviceWaitIdle(g_vulkan_context->GetDevice());
 
