@@ -986,6 +986,9 @@ public:
         //Partial game. indicates this game has not been finished
         std::pair<bool, bool> write_hud_ab = {true, true};
 
+        //The game counts a batter as faced under the same condition. A pickoff or a caught runner doesn't end the at bat
+        bool completedAtBat() const { return result_of_atbat != static_cast<u8>(AT_BAT_RESULT::NONE); }
+
         std::vector<EVENT_STATE> history;
         std::string stringifyHistory() {
             std::string stringifiedHistory;
