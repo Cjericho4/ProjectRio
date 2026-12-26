@@ -3,6 +3,8 @@
 
 #include "VideoCommon/Assets/CustomAssetLoader.h"
 
+#include <vector>
+
 #include "Common/Logging/Log.h"
 #include "Common/MemoryUtil.h"
 #include "VideoCommon/Assets/CustomAssetLibrary.h"
@@ -30,51 +32,99 @@ void CustomAssetLoader::Init()
 
       std::this_thread::sleep_for(TIME_BETWEEN_ASSET_MONITOR_CHECKS);
 
-      std::lock_guard lk(m_asset_load_lock);
-      for (auto& [asset_id, asset_to_monitor] : m_assets_to_monitor)
-      {
-        if (auto ptr = asset_to_monitor.lock())
-        {
-          const auto write_time = ptr->GetLastWriteTime();
-          if (write_time > ptr->GetLastLoadedTime())
-          {
-            (void)ptr->Load();
-          }
-        }
-      }
+      ReloadChangedAssets();
     }
   });
 
   m_asset_load_thread.Reset("Custom Asset Loader", [this](std::weak_ptr<CustomAsset> asset) {
     if (auto ptr = asset.lock())
     {
-      if (ptr->Load())
+      if (ptr->Load() && !StartTracking(ptr))
       {
-        std::lock_guard lk(m_asset_load_lock);
-        const std::size_t asset_memory_size = ptr->GetByteSizeInMemory();
-        if (m_max_memory_available >= m_total_bytes_loaded + asset_memory_size)
-        {
-          m_total_bytes_loaded += asset_memory_size;
-          m_assets_to_monitor.try_emplace(ptr->GetAssetId(), ptr);
-        }
-        else
-        {
-          ERROR_LOG_FMT(VIDEO, "Failed to load asset {} because there was not enough memory.",
-                        ptr->GetAssetId());
-        }
+        ERROR_LOG_FMT(VIDEO, "Failed to load asset {} because there was not enough memory.",
+                      ptr->GetAssetId());
       }
     }
   });
 }
 
-void CustomAssetLoader ::Shutdown()
+void CustomAssetLoader::Shutdown()
 {
   m_asset_load_thread.Shutdown(true);
 
   m_asset_monitor_thread_shutdown.Set();
   m_asset_monitor_thread.join();
-  m_assets_to_monitor.clear();
+
+  // Assets can outlive this session. Forget them so that they can't affect the next one.
+  std::lock_guard lk(m_asset_load_lock);
+  m_game_textures.clear();
+  m_pixel_shaders.clear();
+  m_materials.clear();
+  m_tracked_assets.clear();
   m_total_bytes_loaded = 0;
+}
+
+void CustomAssetLoader::ReloadChangedAssets()
+{
+  std::vector<std::weak_ptr<CustomAsset>> assets;
+  {
+    std::lock_guard lk(m_asset_load_lock);
+    assets.reserve(m_tracked_assets.size());
+    for (const auto& [key, tracked] : m_tracked_assets)
+      assets.push_back(tracked.asset);
+  }
+
+  // This thread can end up with the last reference to an asset, which deletes it here. That's only
+  // safe without the lock and without an iterator into the tracked assets.
+  for (const auto& asset : assets)
+  {
+    if (const auto ptr = asset.lock())
+    {
+      if (ptr->GetLastWriteTime() > ptr->GetLastLoadedTime() && ptr->Load())
+        UpdateTrackedSize(*ptr);
+    }
+  }
+}
+
+bool CustomAssetLoader::StartTracking(const std::shared_ptr<CustomAsset>& asset)
+{
+  const std::size_t bytes = asset->GetByteSizeInMemory();
+  std::lock_guard lk(m_asset_load_lock);
+  if (m_max_memory_available < m_total_bytes_loaded + bytes)
+    return false;
+
+  if (m_tracked_assets.try_emplace(asset.get(), TrackedAsset{asset, bytes}).second)
+    m_total_bytes_loaded += bytes;
+  return true;
+}
+
+void CustomAssetLoader::StopTracking(const CustomAsset* asset)
+{
+  std::lock_guard lk(m_asset_load_lock);
+  const auto it = m_tracked_assets.find(asset);
+  if (it == m_tracked_assets.end())
+    return;
+
+  m_total_bytes_loaded -= it->second.bytes;
+  m_tracked_assets.erase(it);
+}
+
+void CustomAssetLoader::UpdateTrackedSize(const CustomAsset& asset)
+{
+  const std::size_t bytes = asset.GetByteSizeInMemory();
+  std::lock_guard lk(m_asset_load_lock);
+  const auto it = m_tracked_assets.find(&asset);
+  if (it == m_tracked_assets.end())
+    return;
+
+  m_total_bytes_loaded = m_total_bytes_loaded - it->second.bytes + bytes;
+  it->second.bytes = bytes;
+}
+
+CustomAssetLoader::MemoryUsage CustomAssetLoader::GetMemoryUsage() const
+{
+  std::lock_guard lk(m_asset_load_lock);
+  return {m_tracked_assets.size(), m_total_bytes_loaded};
 }
 
 std::shared_ptr<GameTextureAsset>
