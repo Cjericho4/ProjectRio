@@ -1271,3 +1271,101 @@ TEST(MSBBootToMatchPayload, MissingOffensiveStatsGiveZeroHits)
   Field(hud, {"Home Roster 4"})->Remove("Offensive Stats");
   EXPECT_EQ(U16(PayloadFor(hud), CFG_HITS + 2), 8);
 }
+
+namespace
+{
+constexpr const char* SUPERSTAR_CODE_NAME = "Boot To Match Superstars (HUD)";
+
+std::vector<Gecko::GeckoCode> CodesFor(const HudNode& hud, bool p1_is_away = true)
+{
+  MSBQuickMatchGameState state;
+  EXPECT_TRUE(LoadStateFromHudJson(hud.Serialize(), state, p1_is_away ? AWAY_USER : HOME_USER,
+                                   p1_is_away ? HOME_USER : AWAY_USER));
+  return MSBQuickMatchCodeBuilder::MSB_GenerateQuickMatchSetupGeckoCode(state);
+}
+
+void SetSuperstars(HudNode* hud, const std::array<std::array<int, 9>, 2>& stars)
+{
+  for (int team = 0; team < 2; ++team)
+  {
+    for (int slot = 0; slot < 9; ++slot)
+    {
+      hud->Find((team == 0 ? "Away Roster " : "Home Roster ") + std::to_string(slot))
+          ->Set("Superstar", Num(stars[team][slot]));
+    }
+  }
+}
+
+std::vector<uint32_t> Words(const Gecko::GeckoCode& code)
+{
+  std::vector<uint32_t> words;
+  for (const auto& line : code.codes)
+  {
+    words.push_back(line.address);
+    words.push_back(line.data);
+  }
+  return words;
+}
+}  // namespace
+
+// The third code has a table with one byte per player: P1's roster slots, then P2's
+TEST(MSBBootToMatchSuperstars, TableNamesExactlyTheChosenPlayers)
+{
+  const std::array<std::array<int, 9>, 2> stars{
+      {{0, 0, 1, 0, 0, 0, 1, 0, 0}, {1, 0, 0, 0, 0, 0, 0, 1, 1}}};
+  for (const bool p1_is_away : {true, false})
+  {
+    for (int batter = 0; batter < 18; ++batter)
+    {
+      HudNode hud = MakeHud();
+      SetSuperstars(&hud, stars);
+      hud.Set("Half Inning", Num(batter / 9));
+      hud.Set("Batter Roster Loc", Num(batter % 9));
+      hud.Set("Away Batter Roster Loc", Num(batter / 9 ? 3 : batter % 9));
+      hud.Set("Home Batter Roster Loc", Num(batter / 9 ? batter % 9 : 7));
+      const auto codes = CodesFor(hud, p1_is_away);
+      ASSERT_EQ(codes.size(), 3u);
+      EXPECT_EQ(codes[2].name, SUPERSTAR_CODE_NAME);
+      EXPECT_TRUE(codes[2].enabled && codes[2].built_in_code && !codes[2].user_defined);
+
+      const auto words = Words(codes[2]);
+      ASSERT_EQ(words[0], 0xC0000000u);
+      ASSERT_EQ(words[1] * 2 + 2, words.size());
+      // The routine returns
+      EXPECT_EQ(words[words.size() - 2], 0x4E800020u);
+      EXPECT_EQ(words[words.size() - 1], 0u);
+      for (int player = 0; player < 18; ++player)
+      {
+        const int team = p1_is_away ? player / 9 : 1 - player / 9;
+        const size_t offset = 8 + 0x4C + player;
+        EXPECT_EQ(words[offset / 4] >> (24 - 8 * (offset % 4)) & 0xFF,
+                  static_cast<uint32_t>(stars[team][player % 9]))
+            << "P1 away " << p1_is_away << ", batter " << batter << ", player " << player;
+      }
+    }
+  }
+}
+
+// Without a superstar the match boots with the same codes as before. With some, only the unused
+// bytes of the old payload and the third code differ.
+TEST(MSBBootToMatchSuperstars, NothingElseChanges)
+{
+  HudNode none = MakeHud();
+  SetSuperstars(&none, {});
+  const auto plain = CodesFor(none);
+  ASSERT_EQ(plain.size(), 2u);
+
+  const auto starred = CodesFor(MakeHud());
+  ASSERT_EQ(starred.size(), 3u);
+  EXPECT_EQ(Words(plain[0]), Words(starred[0]));
+  const auto a = Words(plain[1]), b = Words(starred[1]);
+  ASSERT_EQ(a.size(), b.size());
+  int different = 0;
+  for (size_t i = 0; i < a.size(); ++i)
+  {
+    for (int shift = 0; shift < 32; shift += 8)
+      different += ((a[i] ^ b[i]) >> shift & 0xFF) != 0;
+  }
+  // Two superstars, each once by position and once by batting order
+  EXPECT_EQ(different, 4);
+}

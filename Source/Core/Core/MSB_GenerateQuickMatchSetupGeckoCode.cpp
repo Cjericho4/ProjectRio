@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdint>
 #include <iomanip>
+#include <iterator>
 #include <sstream>
 #include <vector>
 
@@ -772,6 +773,71 @@ std::optional<Gecko::GeckoCode> BuildBattingOrderHookCode(const MSBQuickMatchGam
     gc.codes = std::move(codes);
     return gc;
 }
+
+// The superstars. Boot To Match only copies orderSuperstar_P1P2 to an unused byte of each roster
+// row (stats.UnusedBytes[0]), which nothing reads. In the lineup menu, transferStatsToInMemRoster
+// (0x800426DC) sets the player's charIsStarred flag and adds superstarStatBonus to the stats and 2
+// to each stat bar, up to 10. This C0 does the same for the players in its table.
+//
+// It runs under the same conditions as TestBoot_ApplyGameState: every frame while the boot match
+// loads, and never again after it has started. Every value is written from the stock row of the
+// character, so repeating it doesn't add the bonus twice. As in the menu, a character whose
+// superstar is locked (superstarUnlocked) stays as it is.
+//
+//   while (tbm_bootPhase == TBM_PHASE_STAGED && rel == 5 && !GameHasStarted)
+//     for (player = 0; player < 18; player++)     // team * 9 + inMemRoster index
+//       if (table[player] && superstarUnlocked[charID])
+//         { stats = stock + superstarStatBonus; bars = min(stock + 2, 10); charIsStarred = 1; }
+constexpr uint32_t SUPERSTAR_CODE[] = {
+    0x9421FF80, 0xBC610008, 0x7FE802A6, 0x3C80802F, 0x8864C01F, 0x2C030001, 0x40820114, 0x3C80800F,
+    0xA064877C, 0x2C030005, 0x40820104, 0x3C808089, 0x88642AB5, 0x2C030000, 0x408200F4, 0x48000025,
+    0x28292A2B, 0x2C2F3000, 0x01020304, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000,
+    0x7CA802A6, 0x38E00000, 0x38C5000C, 0x7C6638AE, 0x2C030000, 0x418200AC, 0x1D0700A0, 0x3D208035,
+    0x39293BE0, 0x7D084A14, 0xA9280024, 0x28090035, 0x41810090, 0x3D408036, 0x7D4A4A14, 0x886A1B20,
+    0x2C030000, 0x4182007C, 0x1D2900A0, 0x3D408035, 0x394AE9A0, 0x7D295214, 0x3D40800F, 0x394A86EF,
+    0x3965FFFF, 0x3860000C, 0x7C6903A6, 0x8D8B0001, 0x8C8A0001, 0x7C6960AE, 0x7C632214, 0x7C6861AE,
+    0x4200FFEC, 0x39290036, 0x39080036, 0x38600004, 0x7C6903A6, 0x8C690001, 0x38630002, 0x2C03000A,
+    0x40810008, 0x3860000A, 0x9C680001, 0x4200FFE8, 0x3D208035, 0x7D293A14, 0x38600001, 0x9869323B,
+    0x38E70001, 0x2C070012, 0x4180FF40, 0x7FE803A6, 0xB8610008, 0x38210080, 0x4E800020, 0x00000000,
+};
+constexpr size_t SUPERSTAR_TABLE = 0x4C;  // byte[18] in the code: P1's nine players, then P2's
+
+// Returns nullopt if no player is a superstar, so that a lineup without any boots exactly as
+// before.
+std::optional<Gecko::GeckoCode> BuildSuperstarCode(const PayloadImage& payload)
+{
+  const auto first = payload.begin() + CFG_ORDER_SUPERSTAR;
+  if (payload[CFG_APPLY_ORDER] == 0 || payload[CFG_APPLY_STATE] == 0)
+  {
+    // Without the batting order, nobody knows which roster row a player gets
+    if (std::any_of(payload.begin() + SPEC_SUPERSTAR, payload.begin() + SPEC_SUPERSTAR + 18,
+                    [](uint8_t star) { return star != 0; }))
+    {
+      ERROR_LOG_FMT(COMMON, "Boot To Match: incomplete game state; the superstars are lost.");
+    }
+    return std::nullopt;
+  }
+  if (std::all_of(first, first + 18, [](uint8_t star) { return star == 0; }))
+    return std::nullopt;
+
+  std::array<uint32_t, std::size(SUPERSTAR_CODE)> words;
+  std::copy(std::begin(SUPERSTAR_CODE), std::end(SUPERSTAR_CODE), words.begin());
+  for (size_t i = 0; i < 18; i++)
+  {
+    const size_t offset = SUPERSTAR_TABLE + i;
+    words[offset / 4] |= static_cast<uint32_t>(first[i]) << (24 - 8 * (offset % 4));
+  }
+
+  Gecko::GeckoCode gc;
+  gc.name = "Boot To Match Superstars (HUD)";
+  gc.enabled = true;
+  gc.built_in_code = true;
+  gc.user_defined = false;
+  gc.codes.push_back(MakeLine(0xC0000000, static_cast<uint32_t>(words.size() / 2)));
+  for (size_t i = 0; i < words.size(); i += 2)
+    gc.codes.push_back(MakeLine(words[i], words[i + 1]));
+  return gc;
+}
 } // namespace
 
 std::vector<Gecko::GeckoCode> MSBQuickMatchCodeBuilder::MSB_GenerateQuickMatchSetupGeckoCode(
@@ -859,5 +925,13 @@ std::vector<Gecko::GeckoCode> MSBQuickMatchCodeBuilder::MSB_GenerateQuickMatchSe
         result.push_back(std::move(*hookCode));
     }
     result.push_back(std::move(geckoCode));
+
+    // After the boot C0, which decides in the same frame whether the match is still loading
+    if (auto superstarCode = BuildSuperstarCode(payload))
+    {
+      INFO_LOG_FMT(COMMON, "Boot To Match superstars generated: {} lines",
+                   superstarCode->codes.size());
+      result.push_back(std::move(*superstarCode));
+    }
     return result;
 }
