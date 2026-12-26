@@ -6,6 +6,7 @@
 #include <array>
 #include <map>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "Common/CommonTypes.h"
@@ -192,4 +193,6 @@ private:
   } m_pending{};
 };
 
+// The game ID in a name made by GameFile::GetNetPlayName, or an empty string if there is none.
+std::string_view GetGameIDFromNetPlayName(std::string_view netplay_name);
 }  // namespace UICommon
