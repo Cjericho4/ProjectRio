@@ -291,7 +291,7 @@ TEST_F(MSBRosterFiles, SaveLoadDelete)
   EXPECT_EQ(loaded.rosters[0].name, first.name);
   EXPECT_EQ(loaded.rosters[1].name, "beta");
 
-  // Renaming keeps the file and the id
+  // Renaming keeps the id, and moves the file instead of leaving the old one
   MSBRoster::Roster renamed = loaded.rosters[1];
   renamed.name = "Aardvarks";
   ASSERT_TRUE(MSBRoster::Save(&renamed));
@@ -304,6 +304,51 @@ TEST_F(MSBRosterFiles, SaveLoadDelete)
   loaded = MSBRoster::LoadAll();
   ASSERT_EQ(loaded.rosters.size(), 1u);
   EXPECT_EQ(loaded.rosters[0].name, first.name);
+}
+
+TEST_F(MSBRosterFiles, FilesAreNamedAfterTheRoster)
+{
+  const auto file_names = [this] {
+    std::vector<std::string> names;
+    for (const File::FSTEntry& entry : File::ScanDirectoryTree(m_temp_dir, false).children)
+      names.push_back(entry.virtualName);
+    std::ranges::sort(names);
+    return names;
+  };
+  using Names = std::vector<std::string>;
+
+  MSBRoster::Roster roster = CompleteRoster();
+  const auto rename = [&](const std::string& name) {
+    roster.name = name;
+    EXPECT_TRUE(MSBRoster::Save(&roster)) << name;
+    EXPECT_TRUE(File::Exists(roster.path)) << name;
+    return file_names();
+  };
+
+  EXPECT_EQ(rename("Mashers"), Names{"Mashers.json"});
+  EXPECT_EQ(rename("Mashers"), Names{"Mashers.json"});
+  EXPECT_EQ(rename("Caf\xC3\xA9"), Names{"Caf\xC3\xA9.json"});
+  EXPECT_EQ(rename("MASHERS"), Names{"MASHERS.json"});
+  // Only the case changes, which is the same file on Windows and Mac
+  EXPECT_EQ(rename("Mashers"), Names{"Mashers.json"});
+  EXPECT_EQ(rename("../a:b?"), Names{"_._a_b_.json"});
+  EXPECT_EQ(rename("Con"), Names{"_Con.json"});
+  EXPECT_EQ(rename("nul.team"), Names{"_nul.team.json"});
+  EXPECT_EQ(rename("Console"), Names{"Console.json"});
+  EXPECT_EQ(rename(""), Names{"Roster.json"});
+  EXPECT_EQ(roster.id, "abc123");
+
+  // Never replaces another file, even one that isn't a roster
+  Write("Taken.json", "mine");
+  EXPECT_EQ(rename("Taken"), (Names{"Taken (2).json", "Taken.json"}));
+  EXPECT_EQ(rename("Taken"), (Names{"Taken (2).json", "Taken.json"}));
+  MSBRoster::Roster other;
+  other.name = "Taken";
+  ASSERT_TRUE(MSBRoster::Save(&other));
+  EXPECT_EQ(file_names(), (Names{"Taken (2).json", "Taken (3).json", "Taken.json"}));
+  std::string contents;
+  ASSERT_TRUE(File::ReadFileToString(m_temp_dir + "/Taken.json", contents));
+  EXPECT_EQ(contents, "mine");
 }
 
 TEST_F(MSBRosterFiles, LeavesBadFilesAlone)
@@ -325,14 +370,14 @@ TEST_F(MSBRosterFiles, CopiedFileGetsItsOwnId)
 {
   const std::string json = MSBRoster::ToJson(CompleteRoster());
   // Sorts before the original, which still has to be the one that keeps its id
-  Write("abc123 - Copy.json", json);
-  Write("abc123.json", json);
+  Write("Mushroom Mashers - Copy.json", json);
+  Write("Mushroom Mashers.json", json);
 
   const MSBRoster::LoadResult loaded = MSBRoster::LoadAll();
   ASSERT_EQ(loaded.rosters.size(), 2u);
   EXPECT_NE(loaded.rosters[0].id, loaded.rosters[1].id);
   for (const MSBRoster::Roster& roster : loaded.rosters)
-    EXPECT_EQ(roster.id == "abc123", roster.path.ends_with("abc123.json"));
+    EXPECT_EQ(roster.id == "abc123", roster.path.ends_with("Mushroom Mashers.json"));
 
   // And it stays the same the next time
   const MSBRoster::LoadResult again = MSBRoster::LoadAll();

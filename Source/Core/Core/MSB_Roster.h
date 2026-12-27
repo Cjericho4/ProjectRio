@@ -13,7 +13,8 @@
 
 #include "Common/CommonTypes.h"
 
-// Saved Mario Superstar Baseball rosters. Each is one JSON file in the Rosters user folder.
+// Saved Mario Superstar Baseball rosters. Each is one JSON file in the Rosters user folder, named
+// after the team so that people can find it.
 //
 // A player's keys and values are the ones the stat tracker writes for "Away Roster N" in hud.json,
 // which MSB_HUDStateLoader reads. Players are in batting order.
@@ -102,7 +103,8 @@ std::string GenerateId();
 // Reads every roster in the Rosters folder. Files that can't be read are listed in errors and left
 // alone.
 LoadResult LoadAll();
-// Writes the roster to its own file, giving it an id and a path if it's new.
+// Writes the roster to its own file, giving it an id if it's new. The file is renamed to match the
+// roster's name, so this can change path.
 bool Save(Roster* roster);
 bool Delete(const Roster& roster);
 

@@ -5,7 +5,10 @@
 
 #include <algorithm>
 #include <array>
+#include <filesystem>
 #include <set>
+#include <string_view>
+#include <system_error>
 #include <utility>
 
 #include <fmt/format.h>
@@ -146,6 +149,53 @@ std::string Lowercase(std::string text)
 {
   Common::ToLower(&text);
   return text;
+}
+
+// The roster's name, changed where a file can't have it. Rosters are shared between computers, so
+// this follows Windows's rules everywhere.
+std::string FileStemForName(const std::string& name)
+{
+  if (name.empty())
+    return "Roster";
+
+  std::string stem = name;
+  for (char& c : stem)
+  {
+    if (static_cast<unsigned char>(c) < 0x20 || std::string_view("<>:\"/\\|?*").contains(c))
+      c = '_';
+  }
+  // Would be a hidden file on Mac and Linux
+  if (stem.front() == '.')
+    stem.front() = '_';
+
+  static const std::set<std::string> reserved = {
+      "con",  "prn",  "aux",  "nul",  "com1", "com2", "com3", "com4", "com5", "com6", "com7",
+      "com8", "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9"};
+  if (reserved.contains(Lowercase(stem.substr(0, stem.find('.')))))
+    stem.insert(0, "_");
+  return stem;
+}
+
+// Where a roster with this name belongs: its own file if that already fits, or else one that isn't
+// taken. current_path is empty for a new roster.
+std::string ChoosePath(const std::string& directory, const std::string& name,
+                       const std::string& current_path)
+{
+  const std::string stem = FileStemForName(name);
+  for (int i = 1;; i++)
+  {
+    const std::string path =
+        directory + (i == 1 ? stem : fmt::format("{} ({})", stem, i)) + ".json";
+    // Compares the files and not the paths, because changing only a name's case can lead to the same
+    // file.
+    std::error_code error;
+    if (!File::Exists(path) ||
+        (!current_path.empty() &&
+         std::filesystem::equivalent(StringToPath(path), StringToPath(current_path), error)))
+    {
+      return path;
+    }
+  }
 }
 
 // Writes next to the file and renames over it, so a crash can't leave half a roster behind.
@@ -333,10 +383,10 @@ LoadResult LoadAll()
     result.rosters.push_back(std::move(*roster));
   }
 
-  // Copying a file copies its id too. The file named after the id keeps it, and the others get their
-  // own.
+  // Copying a file copies its id too. The file named after the roster keeps it, and the others get
+  // their own.
   std::ranges::stable_partition(result.rosters, [](const Roster& roster) {
-    return !roster.id.empty() && FileStem(roster.path) == roster.id;
+    return FileStem(roster.path) == FileStemForName(roster.name);
   });
   std::set<std::string> ids;
   for (Roster& roster : result.rosters)
@@ -364,11 +414,22 @@ bool Save(Roster* roster)
   Roster saved = *roster;
   if (saved.id.empty())
     saved.id = GenerateId();
-  if (saved.path.empty())
-    saved.path = File::GetUserPath(D_ROSTERS_IDX) + saved.id + ".json";
+  const bool is_new = saved.path.empty();
+  if (is_new)
+    saved.path = ChoosePath(File::GetUserPath(D_ROSTERS_IDX), saved.name, {});
 
   if (!File::CreateFullPath(saved.path) || !WriteFile(saved.path, ToJson(saved)))
     return false;
+
+  if (!is_new)
+  {
+    // The roster is already saved, so if this fails it only keeps its old file name.
+    std::string directory;
+    SplitPath(saved.path, &directory, nullptr, nullptr);
+    const std::string path = ChoosePath(directory, saved.name, saved.path);
+    if (path != saved.path && File::Rename(saved.path, path))
+      saved.path = path;
+  }
 
   *roster = std::move(saved);
   return true;

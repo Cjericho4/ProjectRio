@@ -10,6 +10,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCompleter>
+#include <QDesktopServices>
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -23,8 +24,10 @@
 #include <QSplitter>
 #include <QTableWidget>
 #include <QTimer>
+#include <QUrl>
 #include <QVBoxLayout>
 
+#include "Common/FileUtil.h"
 #include "DolphinQt/Config/RosterDiamondWidget.h"
 #include "DolphinQt/QtUtils/ModalMessageBox.h"
 
@@ -125,6 +128,8 @@ QWidget* RosterManagerDialog::CreateListPane()
   m_new_button = new QPushButton(tr("New"));
   m_duplicate_button = new QPushButton(tr("Duplicate"));
   m_delete_button = new QPushButton(tr("Delete"));
+  m_open_folder_button = new QPushButton(tr("Open Rosters Folder"));
+  m_refresh_button = new QPushButton(tr("Refresh"));
   m_load_errors = new QLabel;
   m_load_errors->setTextFormat(Qt::PlainText);
   m_load_errors->setWordWrap(true);
@@ -134,6 +139,10 @@ QWidget* RosterManagerDialog::CreateListPane()
   buttons->addWidget(m_duplicate_button);
   buttons->addWidget(m_delete_button);
 
+  auto* folder_buttons = new QHBoxLayout;
+  folder_buttons->addWidget(m_open_folder_button, 1);
+  folder_buttons->addWidget(m_refresh_button);
+
   auto* pane = new QWidget;
   auto* layout = new QVBoxLayout(pane);
   layout->setContentsMargins(0, 0, 0, 0);
@@ -141,6 +150,7 @@ QWidget* RosterManagerDialog::CreateListPane()
   layout->addWidget(m_list, 1);
   layout->addWidget(m_load_errors);
   layout->addLayout(buttons);
+  layout->addLayout(folder_buttons);
   return pane;
 }
 
@@ -215,8 +225,9 @@ QWidget* RosterManagerDialog::CreateEditorPane()
   m_revert_button = new QPushButton(tr("Revert"));
   m_save_button = new QPushButton(tr("Save"));
   // Enter is for picking a character, so it shouldn't press a button too
-  for (QPushButton* button : {m_new_button, m_duplicate_button, m_delete_button, m_up_button,
-                              m_down_button, m_revert_button, m_save_button})
+  for (QPushButton* button :
+       {m_new_button, m_duplicate_button, m_delete_button, m_open_folder_button, m_refresh_button,
+        m_up_button, m_down_button, m_revert_button, m_save_button})
   {
     button->setAutoDefault(false);
   }
@@ -292,6 +303,8 @@ void RosterManagerDialog::ConnectWidgets()
   connect(m_new_button, &QPushButton::clicked, this, &RosterManagerDialog::OnNew);
   connect(m_duplicate_button, &QPushButton::clicked, this, &RosterManagerDialog::OnDuplicate);
   connect(m_delete_button, &QPushButton::clicked, this, &RosterManagerDialog::OnDelete);
+  connect(m_open_folder_button, &QPushButton::clicked, this, &RosterManagerDialog::OnOpenFolder);
+  connect(m_refresh_button, &QPushButton::clicked, this, &RosterManagerDialog::OnRefresh);
   connect(m_save_button, &QPushButton::clicked, this, &RosterManagerDialog::OnSave);
   connect(m_revert_button, &QPushButton::clicked, this, &RosterManagerDialog::OnRevert);
 
@@ -666,6 +679,19 @@ void RosterManagerDialog::SaveNew(MSBRoster::Roster roster)
   Reload(roster.path);
   m_name->setFocus();
   m_name->selectAll();
+}
+
+void RosterManagerDialog::OnOpenFolder()
+{
+  const std::string path = File::GetUserPath(D_ROSTERS_IDX);
+  File::CreateFullPath(path);
+  QDesktopServices::openUrl(QUrl::fromLocalFile(QString::fromStdString(path)));
+}
+
+void RosterManagerDialog::OnRefresh()
+{
+  if (ConfirmLeave())
+    Reload(m_roster.path);
 }
 
 void RosterManagerDialog::OnNew()

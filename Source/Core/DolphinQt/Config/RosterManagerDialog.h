@@ -74,6 +74,8 @@ private:
   QString MakeUniqueName(const QString& name) const;
 
   void OnListSelectionChanged();
+  void OnOpenFolder();
+  void OnRefresh();
   void OnNew();
   void OnDuplicate();
   void OnDelete();
@@ -101,6 +103,8 @@ private:
   QPushButton* m_new_button;
   QPushButton* m_duplicate_button;
   QPushButton* m_delete_button;
+  QPushButton* m_open_folder_button;
+  QPushButton* m_refresh_button;
   QLabel* m_load_errors;
 
   QWidget* m_editor;
