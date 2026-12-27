@@ -8,6 +8,7 @@
 
 #include <QDialog>
 
+#include "Core/MSB_GenerateQuickMatchSetupGeckoCode.h"
 #include "Core/MSB_Roster.h"
 
 class QCheckBox;
@@ -32,6 +33,9 @@ public:
 
   // Runs however the window is closed. Stays open if the user cancels.
   void reject() override;
+
+signals:
+  void StartMatch(const MSBQuickMatchGameState& match);
 
 protected:
   void showEvent(QShowEvent* event) override;
@@ -76,6 +80,7 @@ private:
   void OnListSelectionChanged();
   void OnOpenFolder();
   void OnRefresh();
+  void OnTestGame();
   void OnNew();
   void OnDuplicate();
   void OnDelete();
@@ -105,6 +110,7 @@ private:
   QPushButton* m_delete_button;
   QPushButton* m_open_folder_button;
   QPushButton* m_refresh_button;
+  QPushButton* m_test_game_button;
   QLabel* m_load_errors;
 
   QWidget* m_editor;

@@ -419,6 +419,7 @@
     <ClInclude Include="Core\MachineContext.h" />
     <ClInclude Include="Core\MemTools.h" />
     <ClInclude Include="Core\Movie.h" />
+    <ClInclude Include="Core\MSB_NewMatch.h" />
     <ClInclude Include="Core\MSB_Roster.h" />
     <ClInclude Include="Core\MSB_SafeJson.h" />
     <ClInclude Include="Core\MSB_StatTracker.h" />
@@ -857,6 +858,7 @@
     <ClCompile Include="Core\BootManager.cpp" />
     <ClCompile Include="Core\MSB_GenerateQuickMatchSetupGeckoCode.cpp" />
     <ClCompile Include="Core\MSB_HUDStateLoader.cpp" />
+    <ClCompile Include="Core\MSB_NewMatch.cpp" />
     <ClCompile Include="Core\MSB_Roster.cpp" />
     <ClCompile Include="Core\CheatGeneration.cpp" />
     <ClCompile Include="Core\CheatSearch.cpp" />

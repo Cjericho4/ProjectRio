@@ -48,6 +48,7 @@
 #include "Core/Config/WiimoteSettings.h"
 #include "Core/Core.h"
 #include "Core/FreeLookManager.h"
+#include "Core/GeckoCodeConfig.h"
 #include "Core/HW/DVD/DVDInterface.h"
 #include "Core/HW/GBAPad.h"
 #include "Core/HW/GCKeyboard.h"
@@ -1467,11 +1468,40 @@ void MainWindow::ShowRosterManager()
   {
     m_roster_dialog = new RosterManagerDialog(this);
     InstallHotkeyFilter(m_roster_dialog);
+    connect(m_roster_dialog, &RosterManagerDialog::StartMatch, this, &MainWindow::StartMatch);
   }
 
   m_roster_dialog->show();
   m_roster_dialog->raise();
   m_roster_dialog->activateWindow();
+}
+
+void MainWindow::StartMatch(const MSBQuickMatchGameState& match)
+{
+  if (Core::GetState() != Core::State::Uninitialized || Settings::Instance().GetNetPlayClient())
+  {
+    ModalMessageBox::warning(this, tr("Test Game"),
+                             tr("Stop the current game and leave the netplay lobby first."));
+    return;
+  }
+
+  // The match can only be set up in this version of the game
+  const GameListModel& games = m_game_list->GetGameListModel();
+  for (int i = 0; i < games.rowCount(QModelIndex()); i++)
+  {
+    const std::shared_ptr<const UICommon::GameFile> game = games.GetGameFile(i);
+    if (game->GetGameID() != "GYQE01")
+      continue;
+
+    // Cleared once the match starts, or when emulation stops
+    Gecko::HUDState = match;
+    Gecko::setFastResetFromHUD(true);
+    StartGame(game->GetFilePath(), ScanForSecondDisc::Yes);
+    return;
+  }
+
+  ModalMessageBox::warning(this, tr("Test Game"),
+                           tr("Mario Superstar Baseball isn't in the game list."));
 }
 
 

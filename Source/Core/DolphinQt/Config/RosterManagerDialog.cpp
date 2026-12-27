@@ -4,7 +4,9 @@
 #include "DolphinQt/Config/RosterManagerDialog.h"
 
 #include <algorithm>
+#include <iterator>
 #include <utility>
+#include <vector>
 
 #include <QAbstractItemView>
 #include <QCheckBox>
@@ -28,6 +30,7 @@
 #include <QVBoxLayout>
 
 #include "Common/FileUtil.h"
+#include "DolphinQt/Config/NewMatchDialog.h"
 #include "DolphinQt/Config/RosterDiamondWidget.h"
 #include "DolphinQt/QtUtils/ModalMessageBox.h"
 
@@ -130,6 +133,7 @@ QWidget* RosterManagerDialog::CreateListPane()
   m_delete_button = new QPushButton(tr("Delete"));
   m_open_folder_button = new QPushButton(tr("Open Rosters Folder"));
   m_refresh_button = new QPushButton(tr("Refresh"));
+  m_test_game_button = new QPushButton(tr("Test Game..."));
   m_load_errors = new QLabel;
   m_load_errors->setTextFormat(Qt::PlainText);
   m_load_errors->setWordWrap(true);
@@ -151,6 +155,7 @@ QWidget* RosterManagerDialog::CreateListPane()
   layout->addWidget(m_load_errors);
   layout->addLayout(buttons);
   layout->addLayout(folder_buttons);
+  layout->addWidget(m_test_game_button);
   return pane;
 }
 
@@ -227,7 +232,7 @@ QWidget* RosterManagerDialog::CreateEditorPane()
   // Enter is for picking a character, so it shouldn't press a button too
   for (QPushButton* button :
        {m_new_button, m_duplicate_button, m_delete_button, m_open_folder_button, m_refresh_button,
-        m_up_button, m_down_button, m_revert_button, m_save_button})
+        m_test_game_button, m_up_button, m_down_button, m_revert_button, m_save_button})
   {
     button->setAutoDefault(false);
   }
@@ -305,6 +310,7 @@ void RosterManagerDialog::ConnectWidgets()
   connect(m_delete_button, &QPushButton::clicked, this, &RosterManagerDialog::OnDelete);
   connect(m_open_folder_button, &QPushButton::clicked, this, &RosterManagerDialog::OnOpenFolder);
   connect(m_refresh_button, &QPushButton::clicked, this, &RosterManagerDialog::OnRefresh);
+  connect(m_test_game_button, &QPushButton::clicked, this, &RosterManagerDialog::OnTestGame);
   connect(m_save_button, &QPushButton::clicked, this, &RosterManagerDialog::OnSave);
   connect(m_revert_button, &QPushButton::clicked, this, &RosterManagerDialog::OnRevert);
 
@@ -692,6 +698,27 @@ void RosterManagerDialog::OnRefresh()
 {
   if (ConfirmLeave())
     Reload(m_roster.path);
+}
+
+void RosterManagerDialog::OnTestGame()
+{
+  if (!ConfirmLeave())
+    return;
+
+  std::vector<MSBRoster::Roster> complete;
+  std::ranges::copy_if(m_saved.rosters, std::back_inserter(complete),
+                       [](const MSBRoster::Roster& roster) {
+                         return !roster.IsReadOnly() && MSBRoster::GetProblems(roster).empty();
+                       });
+  if (complete.empty())
+  {
+    ShowError(tr("A test game needs a complete roster."));
+    return;
+  }
+
+  NewMatchDialog dialog(std::move(complete), this);
+  if (dialog.exec() == QDialog::Accepted)
+    emit StartMatch(dialog.GetMatch());
 }
 
 void RosterManagerDialog::OnNew()

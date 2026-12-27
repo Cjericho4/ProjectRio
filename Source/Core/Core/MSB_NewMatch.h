@@ -1,0 +1,34 @@
+// Copyright 2026 Dolphin Emulator Project
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#pragma once
+
+#include <optional>
+
+#include "Common/CommonTypes.h"
+#include "Core/MSB_GenerateQuickMatchSetupGeckoCode.h"
+#include "Core/MSB_Roster.h"
+
+// Starts a Mario Superstar Baseball match from two saved rosters, without going through the menus.
+//
+// It uses Boot To Match, the code Fast Reset resumes games with, but starts at the first pitch.
+namespace MSBNewMatch
+{
+struct Settings
+{
+  // The stadium select screen's order, not the game's stadium IDs. Toy Field isn't supported.
+  u8 stadium = 0;  // 0=Mario 1=Bowser 2=Wario 3=Yoshi 4=Peach 5=DK
+  u8 innings = 9;
+  bool star_skills = true;
+  bool mercy = true;
+  bool player1_is_home = false;
+  bool against_cpu = false;
+  u8 player2_port = 2;  // 2-4. Not used against the CPU.
+};
+
+// Returns nullopt if either roster isn't complete (see MSBRoster::GetProblems) or a setting is out
+// of range.
+std::optional<MSBQuickMatchGameState> Create(const MSBRoster::Roster& player1,
+                                             const MSBRoster::Roster& player2,
+                                             const Settings& settings);
+}  // namespace MSBNewMatch

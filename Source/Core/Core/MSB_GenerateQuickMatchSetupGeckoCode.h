@@ -8,6 +8,10 @@
 // Optional game state struct, filled from a HUD file (see MSB_HUDStateLoader.cpp).
 struct MSBQuickMatchGameState
 {
+    // A match played from the start (see MSB_NewMatch.h) instead of one resumed from a HUD file.
+    // The game then picks whichever logo and starting stars aren't set here.
+    bool isNewMatch = false;
+
     // Pre-game constants
     std::optional<uint32_t> captainCharacterP1;
     std::optional<uint32_t> captainCharacterP2;

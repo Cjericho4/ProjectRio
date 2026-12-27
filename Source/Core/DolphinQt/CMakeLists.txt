@@ -113,7 +113,9 @@ add_executable(dolphin-emu
   Config/GraphicsModListWidget.h
   Config/RosterDiamondWidget.cpp
   Config/RosterDiamondWidget.h
+  Config/NewMatchDialog.cpp
   Config/RosterManagerDialog.cpp
+  Config/NewMatchDialog.h
   Config/RosterManagerDialog.h
   Config/TexturePackManagerDialog.cpp
   Config/TexturePackManagerDialog.h

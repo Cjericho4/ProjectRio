@@ -34,6 +34,7 @@ class GBATASInputWindow;
 class GCTASInputWindow;
 class GeckoDialog;
 class RosterManagerDialog;
+struct MSBQuickMatchGameState;
 class TexturePackManagerDialog;
 class GraphicsWindow;
 class HotkeyScheduler;
@@ -186,6 +187,7 @@ private:
   void ShowGeckoCodes();
   void ShowTexturePackManager();
   void ShowRosterManager();
+  void StartMatch(const MSBQuickMatchGameState& match);
   void ShowDiscordMenu();
 
 #ifdef USE_RETRO_ACHIEVEMENTS

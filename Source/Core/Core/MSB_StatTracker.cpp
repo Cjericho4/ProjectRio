@@ -192,7 +192,8 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
         // isLoadingFromHUD is a one-shot intent for the game being booted; clearing it here
         // prevents the value leaking into the next game played in the same session, which
         // previously left "Loaded from HUD": 1 on subsequent normal games.
-        m_game_info.fastResetFromHUD = Gecko::isLoadingFromHUD;
+        // A new match from saved rosters boots the same way, but nothing in it comes from a HUD.
+        m_game_info.fastResetFromHUD = Gecko::isLoadingFromHUD && !Gecko::HUDState.isNewMatch;
         Gecko::setFastResetFromHUD(false);
 
         m_game_info.netplay = m_state.m_netplay_session;
