@@ -62,6 +62,7 @@
     <ClCompile Include="Common\SwapTest.cpp" />
     <ClCompile Include="Common\UpdateManifestTest.cpp" />
     <ClCompile Include="Core\CoreTimingTest.cpp" />
+    <ClCompile Include="Core\MSBStatFileNumbersTest.cpp" />
     <ClCompile Include="Core\DSP\DSPAcceleratorTest.cpp" />
     <ClCompile Include="Core\DSP\DSPAssemblyTest.cpp" />
     <ClCompile Include="Core\DSP\DSPTestBinary.cpp" />
