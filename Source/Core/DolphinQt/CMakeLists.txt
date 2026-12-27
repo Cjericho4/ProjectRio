@@ -116,6 +116,8 @@ add_executable(dolphin-emu
   Config/NewMatchDialog.cpp
   Config/RosterManagerDialog.cpp
   Config/NewMatchDialog.h
+  Config/QuickMatchWidget.cpp
+  Config/QuickMatchWidget.h
   Config/RosterManagerDialog.h
   Config/TexturePackManagerDialog.cpp
   Config/TexturePackManagerDialog.h

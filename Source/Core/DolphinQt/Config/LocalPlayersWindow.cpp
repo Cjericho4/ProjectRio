@@ -20,6 +20,18 @@ LocalPlayersWindow::LocalPlayersWindow(QWidget* parent) : QDialog(parent)
   ConnectWidgets();
 }
 
+void LocalPlayersWindow::UpdateQuickMatch()
+{
+  m_player_list->UpdateQuickMatch();
+}
+
+void LocalPlayersWindow::showEvent(QShowEvent* event)
+{
+  // Roster files can be added by hand
+  UpdateQuickMatch();
+  QDialog::showEvent(event);
+}
+
 void LocalPlayersWindow::CreateMainLayout()
 {
   auto* layout = new QVBoxLayout();

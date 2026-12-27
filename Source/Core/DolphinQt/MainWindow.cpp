@@ -921,6 +921,10 @@ void MainWindow::OnStopComplete()
   // If the current emulation prevented the booting of another, do that now
   if (m_pending_boot != nullptr)
   {
+    // Rio Config only hears that the last game stopped after this one has booted
+    if (m_local_players_window)
+      m_local_players_window->UpdateQuickMatch();
+
     StartGame(std::move(m_pending_boot));
     m_pending_boot.reset();
   }
@@ -1469,6 +1473,10 @@ void MainWindow::ShowRosterManager()
     m_roster_dialog = new RosterManagerDialog(this);
     InstallHotkeyFilter(m_roster_dialog);
     connect(m_roster_dialog, &RosterManagerDialog::StartMatch, this, &MainWindow::StartMatch);
+    connect(m_roster_dialog, &RosterManagerDialog::RostersChanged, this, [this] {
+      if (m_local_players_window)
+        m_local_players_window->UpdateQuickMatch();
+    });
   }
 
   m_roster_dialog->show();
@@ -1725,6 +1733,10 @@ bool MainWindow::NetPlayJoin()
     server->SetTagSet(tagset_exists, tagset_id);
   }
 
+  // A match or Fast Reset set up in Rio Config is only for local games. From here on, only the
+  // lobby's host can turn Fast Reset on.
+  Gecko::setFastResetFromHUD(false);
+
   // Create Client
   Settings::Instance().ResetNetPlayClient(new NetPlay::NetPlayClient(
       host_ip, host_port, m_netplay_dialog,
@@ -1736,6 +1748,9 @@ bool MainWindow::NetPlayJoin()
     NetPlayQuit();
     return false;
   }
+
+  if (m_local_players_window)
+    m_local_players_window->UpdateQuickMatch();
 
   m_netplay_setup_dialog->close();
   m_netplay_dialog->show(is_traversal);
@@ -1799,6 +1814,8 @@ void MainWindow::NetPlayQuit()
 {
   Settings::Instance().ResetNetPlayClient();
   Settings::Instance().ResetNetPlayServer();
+  if (m_local_players_window)
+    m_local_players_window->UpdateQuickMatch();
 #ifdef USE_DISCORD_PRESENCE
   Discord::UpdateDiscordPresence();
 #endif

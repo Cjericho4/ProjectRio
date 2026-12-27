@@ -36,6 +36,8 @@ public:
 
 signals:
   void StartMatch(const MSBQuickMatchGameState& match);
+  // The Rosters folder was read again, which happens after every change to a saved roster
+  void RostersChanged();
 
 protected:
   void showEvent(QShowEvent* event) override;

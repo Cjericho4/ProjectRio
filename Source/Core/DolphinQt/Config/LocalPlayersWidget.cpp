@@ -26,6 +26,7 @@
 
 #include "Core/LocalPlayersConfig.h"
 #include "DolphinQt/Config/AddLocalPlayers.h"
+#include "DolphinQt/Config/QuickMatchWidget.h"
 
 #include "Core/ConfigManager.h"
 #include "Core/Core.h"
@@ -158,10 +159,31 @@ void LocalPlayersWidget::CreateLayout()
   fast_reset_layout->addWidget(m_fast_reset_status);
   m_fast_reset_box->setLayout(fast_reset_layout);
 
+  m_quick_match_box = new QGroupBox(tr("Local Quick Match"));
+  m_quick_match_checkbox = new QCheckBox(tr("Quick Match Set-up"));
+  m_quick_match_checkbox->setToolTip(
+      tr("Starts the game in a new match between two saved rosters, skipping the menus."));
+  m_quick_match = new QuickMatchWidget;
+  m_quick_match->hide();
+  m_quick_match_status = new QLabel;
+  m_quick_match_status->setWordWrap(true);
+  m_quick_match_status->hide();
+
+  auto* quick_match_layout = new QVBoxLayout;
+  quick_match_layout->setAlignment(Qt::AlignTop);
+  quick_match_layout->addWidget(m_quick_match_checkbox);
+  quick_match_layout->addWidget(m_quick_match);
+  quick_match_layout->addWidget(m_quick_match_status);
+  m_quick_match_box->setLayout(quick_match_layout);
+
+  auto* start_layout = new QVBoxLayout;
+  start_layout->addWidget(m_quick_match_box);
+  start_layout->addWidget(m_fast_reset_box, 1);
+
   auto* layout = new QHBoxLayout;
   layout->addWidget(m_player_box, 1);
   layout->addWidget(m_options_box);
-  layout->addWidget(m_fast_reset_box);
+  layout->addLayout(start_layout);
   layout->addSpacing(20);
 
   setLayout(layout);
@@ -401,8 +423,11 @@ void LocalPlayersWidget::ValidateAndApplyFastReset()
 
   if (!m_fast_reset_checkbox->isChecked())
   {
-    Gecko::setFastResetFromHUD(false);
     m_fast_reset_status->setText(tr("Fast Reset is disabled."));
+    if (m_quick_match_checkbox->isChecked())
+      ApplyQuickMatch();
+    else
+      Gecko::setFastResetFromHUD(false);
     return;
   }
 
@@ -498,12 +523,72 @@ void LocalPlayersWidget::ValidateAndApplyFastReset()
                                   "Start the game to apply."));
 }
 
+// Sets up the next game to start in the match. It boots the same way as a Fast Reset.
+void LocalPlayersWidget::ApplyQuickMatch()
+{
+  if (!m_quick_match_checkbox->isChecked())
+    return;
+
+  if (Settings::Instance().GetNetPlayClient())
+  {
+    m_quick_match_status->setText(tr("Quick Match is only for local games. Leave the netplay lobby "
+                                     "to use it."));
+    return;
+  }
+
+  // The running game may still be using the match it started with
+  if (Core::GetState() != Core::State::Uninitialized)
+  {
+    m_quick_match_status->setText(tr("These settings apply the next time the game is started."));
+    return;
+  }
+
+  const std::optional<MSBQuickMatchGameState> match = m_quick_match->CreateMatch();
+  Gecko::setFastResetFromHUD(match.has_value());
+  if (!match)
+  {
+    m_quick_match_status->setText(
+        tr("Quick Match needs a complete roster. Make one in the Rosters window."));
+    return;
+  }
+
+  Gecko::HUDState = *match;
+  m_quick_match_status->setText(tr("The match is ready. Start the game to play it."));
+}
+
+void LocalPlayersWidget::UpdateQuickMatch()
+{
+  m_quick_match->ReloadRosters();
+  ApplyQuickMatch();
+}
+
+void LocalPlayersWidget::OnQuickMatchToggled(bool enabled)
+{
+  m_quick_match->setVisible(enabled);
+  m_quick_match_status->setVisible(enabled);
+
+  if (enabled)
+  {
+    // The game can only start one way
+    m_fast_reset_checkbox->setChecked(false);
+    UpdateQuickMatch();
+  }
+  else if (!m_fast_reset_checkbox->isChecked() && !Settings::Instance().GetNetPlayClient() &&
+           Core::GetState() == Core::State::Uninitialized)
+  {
+    Gecko::setFastResetFromHUD(false);
+  }
+}
+
 void LocalPlayersWidget::OnEmulationStateChanged(Core::State state)
 {
   if (state == Core::State::Uninitialized)
   {
     m_fast_reset_checkbox->setChecked(false);
-    Gecko::setFastResetFromHUD(false);
+    // If this game was stopped to start another, the next one may already be booting into its Quick
+    // Match by now
+    if (!m_quick_match_checkbox->isChecked() || Settings::Instance().GetNetPlayClient())
+      Gecko::setFastResetFromHUD(false);
     m_fast_reset_status->setText(tr("Fast Reset was cleared after emulation stopped."));
 
     // Re-apply local game options only after the netplay session ends, not between games.
@@ -513,6 +598,8 @@ void LocalPlayersWidget::OnEmulationStateChanged(Core::State state)
       Gecko::setDisableReplaysLocal(m_disable_replays->isChecked());
     }
   }
+
+  ApplyQuickMatch();
 }
 
 void LocalPlayersWidget::LoadLocalGameOptions()
@@ -586,8 +673,15 @@ void LocalPlayersWidget::ConnectWidgets()
   connect(m_add_button, &QPushButton::clicked, this, &LocalPlayersWidget::OnAddPlayers);
   connect(m_remove_button, &QPushButton::clicked, this, &LocalPlayersWidget::OnRemovePlayers);
 
-  connect(m_fast_reset_checkbox, &QCheckBox::stateChanged, this,
-          &LocalPlayersWidget::ValidateAndApplyFastReset);
+  connect(m_fast_reset_checkbox, &QCheckBox::toggled, this, [this](bool enabled) {
+    if (enabled)
+      m_quick_match_checkbox->setChecked(false);
+    ValidateAndApplyFastReset();
+  });
+
+  connect(m_quick_match_checkbox, &QCheckBox::toggled, this,
+          &LocalPlayersWidget::OnQuickMatchToggled);
+  connect(m_quick_match, &QuickMatchWidget::Changed, this, &LocalPlayersWidget::ApplyQuickMatch);
 
   connect(m_night_stadium, &QCheckBox::stateChanged, this, [this]() {
     Gecko::setNightStadiumLocal(m_night_stadium->isChecked());

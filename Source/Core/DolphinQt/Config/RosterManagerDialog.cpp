@@ -4,7 +4,6 @@
 #include "DolphinQt/Config/RosterManagerDialog.h"
 
 #include <algorithm>
-#include <iterator>
 #include <utility>
 #include <vector>
 
@@ -452,6 +451,8 @@ void RosterManagerDialog::Reload(const std::string& path)
     Open(m_saved.rosters.front());
   else
     Open({});
+
+  emit RostersChanged();
 }
 
 void RosterManagerDialog::SelectInList(const std::string& path)
@@ -705,18 +706,15 @@ void RosterManagerDialog::OnTestGame()
   if (!ConfirmLeave())
     return;
 
-  std::vector<MSBRoster::Roster> complete;
-  std::ranges::copy_if(m_saved.rosters, std::back_inserter(complete),
-                       [](const MSBRoster::Roster& roster) {
-                         return !roster.IsReadOnly() && MSBRoster::GetProblems(roster).empty();
-                       });
-  if (complete.empty())
+  if (std::ranges::none_of(m_saved.rosters, [](const MSBRoster::Roster& roster) {
+        return !roster.IsReadOnly() && MSBRoster::GetProblems(roster).empty();
+      }))
   {
     ShowError(tr("A test game needs a complete roster."));
     return;
   }
 
-  NewMatchDialog dialog(std::move(complete), this);
+  NewMatchDialog dialog(this);
   if (dialog.exec() == QDialog::Accepted)
     emit StartMatch(dialog.GetMatch());
 }

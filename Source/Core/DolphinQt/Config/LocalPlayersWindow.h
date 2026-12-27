@@ -14,6 +14,12 @@ class LocalPlayersWindow final : public QDialog
 public:
   explicit LocalPlayersWindow(QWidget* parent);
 
+  // Call when the saved rosters changed, or when a netplay lobby closed
+  void UpdateQuickMatch();
+
+protected:
+  void showEvent(QShowEvent* event) override;
+
 private:
   void CreateMainLayout();
   void ConnectWidgets();

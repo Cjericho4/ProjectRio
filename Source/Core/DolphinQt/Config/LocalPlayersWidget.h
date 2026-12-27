@@ -20,12 +20,16 @@ class QLabel;
 class QPushButton;
 class QListWidget;
 class QTextEdit;
+class QuickMatchWidget;
 
 class LocalPlayersWidget final : public QWidget
 {
   Q_OBJECT
 public:
   explicit LocalPlayersWidget(QWidget* parent);
+
+  // Reads the saved rosters again and sets up the next game with them if Quick Match is on
+  void UpdateQuickMatch();
 
 private:
   void SetPlayers();
@@ -43,6 +47,8 @@ private:
 
   void ConnectWidgets();
   void ValidateAndApplyFastReset();
+  void ApplyQuickMatch();
+  void OnQuickMatchToggled(bool enabled);
   void OnEmulationStateChanged(Core::State state);
   void LoadLocalGameOptions();
   void SaveLocalGameOptions();
@@ -70,6 +76,11 @@ private:
 
   QCheckBox* m_fast_reset_checkbox;
   QLabel* m_fast_reset_status;
+
+  QGroupBox* m_quick_match_box;
+  QCheckBox* m_quick_match_checkbox;
+  QuickMatchWidget* m_quick_match;
+  QLabel* m_quick_match_status;
 
   QCheckBox* m_night_stadium;
   QCheckBox* m_disable_replays;

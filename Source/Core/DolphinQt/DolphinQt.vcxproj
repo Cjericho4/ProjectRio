@@ -82,6 +82,7 @@
     <ClCompile Include="Config\Graphics\AdvancedWidget.cpp" />
     <ClCompile Include="Config\RosterDiamondWidget.cpp" />
     <ClCompile Include="Config\NewMatchDialog.cpp" />
+    <ClCompile Include="Config\QuickMatchWidget.cpp" />
     <ClCompile Include="Config\RosterManagerDialog.cpp" />
     <ClCompile Include="Config\TexturePackManagerDialog.cpp" />
     <ClCompile Include="Config\Graphics\EnhancementsWidget.cpp" />
@@ -306,6 +307,7 @@
     <QtMoc Include="Config\Graphics\AdvancedWidget.h" />
     <QtMoc Include="Config\RosterDiamondWidget.h" />
     <QtMoc Include="Config\NewMatchDialog.h" />
+    <QtMoc Include="Config\QuickMatchWidget.h" />
     <QtMoc Include="Config\RosterManagerDialog.h" />
     <QtMoc Include="Config\TexturePackManagerDialog.h" />
     <QtMoc Include="Config\Graphics\EnhancementsWidget.h" />
