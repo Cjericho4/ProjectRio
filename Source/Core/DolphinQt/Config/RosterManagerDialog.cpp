@@ -33,6 +33,7 @@
 #include "DolphinQt/Config/NewMatchDialog.h"
 #include "DolphinQt/Config/RosterDiamondWidget.h"
 #include "DolphinQt/QtUtils/ModalMessageBox.h"
+#include "DolphinQt/Settings.h"
 
 namespace
 {
@@ -162,6 +163,8 @@ QWidget* RosterManagerDialog::CreateListPane()
   layout->addWidget(m_last_game_button);
   layout->addLayout(folder_buttons);
   layout->addWidget(m_test_game_button);
+  // For developers. Players start matches from Rio Config or a netplay lobby.
+  m_test_game_button->setVisible(Settings::Instance().IsDebugModeEnabled());
   return pane;
 }
 
@@ -319,6 +322,8 @@ void RosterManagerDialog::ConnectWidgets()
   connect(m_open_folder_button, &QPushButton::clicked, this, &RosterManagerDialog::OnOpenFolder);
   connect(m_refresh_button, &QPushButton::clicked, this, &RosterManagerDialog::OnRefresh);
   connect(m_test_game_button, &QPushButton::clicked, this, &RosterManagerDialog::OnTestGame);
+  connect(&Settings::Instance(), &Settings::DebugModeToggled, m_test_game_button,
+          &QPushButton::setVisible);
   connect(m_save_button, &QPushButton::clicked, this, &RosterManagerDialog::OnSave);
   connect(m_revert_button, &QPushButton::clicked, this, &RosterManagerDialog::OnRevert);
 
