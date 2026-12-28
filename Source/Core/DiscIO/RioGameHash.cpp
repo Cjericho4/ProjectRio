@@ -64,7 +64,7 @@ bool IsMarioSuperstarBaseball(std::string_view game_id)
 
 bool RioGameHash::IsVanilla() const
 {
-  return status == Status::Complete && game_hash == VANILLA_GAME_HASH;
+  return status == HashStatus::Complete && game_hash == VANILLA_GAME_HASH;
 }
 
 RioGameHash CalculateRioGameHash(const Volume& volume, const RioGameHashProgress& progress)
@@ -107,11 +107,11 @@ RioGameHash CalculateRioGameHash(const Volume& volume, const RioGameHashProgress
     while (size > 0)
     {
       if (progress && !progress(bytes_done, bytes_total))
-        return RioGameHash::Status::Cancelled;
+        return RioGameHash::HashStatus::Cancelled;
 
       const u64 length = std::min(size, CHUNK_SIZE);
       if (!volume.Read(offset, length, buffer.data(), partition))
-        return RioGameHash::Status::Unreadable;
+        return RioGameHash::HashStatus::Unreadable;
 
       if (is_game)
         game_context->Update(buffer.data(), length);
@@ -122,20 +122,20 @@ RioGameHash CalculateRioGameHash(const Volume& volume, const RioGameHashProgress
       size -= length;
       bytes_done += length;
     }
-    return RioGameHash::Status::Complete;
+    return RioGameHash::HashStatus::Complete;
   };
 
   RioGameHash result;
 
   // main.dol is already in the game hash, through the sync hash
   result.status = hash_range(*dol_offset, *dol_size, false, true);
-  if (result.status != RioGameHash::Status::Complete)
+  if (result.status != RioGameHash::HashStatus::Complete)
     return result;
 
   for (const FileToHash& file : files)
   {
     result.status = hash_range(file.offset, file.size, true, file.is_code);
-    if (result.status != RioGameHash::Status::Complete)
+    if (result.status != RioGameHash::HashStatus::Complete)
       return result;
   }
 

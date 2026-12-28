@@ -35,7 +35,7 @@ static constexpr int MAX_UNREADABLE_RETRIES = 5;
 
 static RioGameHashCache::State GetHashState(const DiscIO::RioGameHash& hash)
 {
-  if (hash.status != DiscIO::RioGameHash::Status::Complete)
+  if (hash.status != DiscIO::RioGameHash::HashStatus::Complete)
     return RioGameHashCache::State::Unreadable;
   return hash.IsVanilla() ? RioGameHashCache::State::Original : RioGameHashCache::State::Modified;
 }
@@ -136,7 +136,8 @@ std::optional<DiscIO::RioGameHash> RioGameHashCache::GetSavedHash(const std::str
 void RioGameHashCache::Store(const std::string& path, const std::optional<FileStamp>& stamp,
                              const DiscIO::RioGameHash& hash)
 {
-  if (hash.status != DiscIO::RioGameHash::Status::Complete || !stamp || GetFileStamp(path) != stamp)
+  if (hash.status != DiscIO::RioGameHash::HashStatus::Complete || !stamp ||
+      GetFileStamp(path) != stamp)
   {
     return;
   }
@@ -321,7 +322,7 @@ void RioGameHashCache::ThreadLoop()
       {
         file_changed = false;
       }
-      else if (hash.status == DiscIO::RioGameHash::Status::Cancelled)
+      else if (hash.status == DiscIO::RioGameHash::HashStatus::Cancelled)
       {
         m_to_hash.push_front(path);
         file_changed = false;
@@ -335,7 +336,7 @@ void RioGameHashCache::ThreadLoop()
       {
         has_result = SetState(path, GetHashState(hash));
         // A copy that can't be read may only be in use by another program, so don't save that
-        if (hash.status == DiscIO::RioGameHash::Status::Complete)
+        if (hash.status == DiscIO::RioGameHash::HashStatus::Complete)
         {
           m_saved[path] = {*stamp, hash};
           Save();
@@ -402,7 +403,7 @@ void RioGameHashCache::Load()
     {
       continue;
     }
-    saved.hash.status = DiscIO::RioGameHash::Status::Complete;
+    saved.hash.status = DiscIO::RioGameHash::HashStatus::Complete;
     m_saved[path] = saved;
   }
 }

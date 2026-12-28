@@ -23,7 +23,7 @@
 
 namespace
 {
-using Status = DiscIO::RioGameHash::Status;
+using Status = DiscIO::RioGameHash::HashStatus;
 
 DiscIO::RioGameHash Hash(std::vector<u8> disc, const DiscIO::RioGameHashProgress& progress = {})
 {

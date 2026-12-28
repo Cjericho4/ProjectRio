@@ -39,7 +39,7 @@ static int PrintGameHash(const DiscIO::Volume* volume)
   const DiscIO::RioGameHash hash = DiscIO::CalculateRioGameHash(*volume);
   const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
 
-  if (hash.status != DiscIO::RioGameHash::Status::Complete)
+  if (hash.status != DiscIO::RioGameHash::HashStatus::Complete)
   {
     fmt::print(std::cerr, "Error: Not a complete, readable copy of Mario Superstar Baseball\n");
     return EXIT_FAILURE;

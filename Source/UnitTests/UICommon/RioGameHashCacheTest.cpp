@@ -26,7 +26,7 @@ namespace
 {
 using UICommon::RioGameHashCache;
 using State = RioGameHashCache::State;
-using Status = DiscIO::RioGameHash::Status;
+using Status = DiscIO::RioGameHash::HashStatus;
 
 class RioGameHashCacheTest : public testing::Test
 {

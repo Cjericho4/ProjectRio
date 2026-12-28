@@ -79,8 +79,8 @@ std::optional<std::string> GetRioGameBootError(BootParameters* boot)
   // Riivolution patches can change the game's memory as well as its files, so the hash of the disc
   // doesn't describe the game when there are any
   const bool has_patches = !boot->riivolution_patches.empty();
-  const bool is_complete =
-      disc->rio_game_hash && disc->rio_game_hash->status == DiscIO::RioGameHash::Status::Complete;
+  const bool is_complete = disc->rio_game_hash &&
+                           disc->rio_game_hash->status == DiscIO::RioGameHash::HashStatus::Complete;
   if (is_complete && !has_patches)
     Core::SetRunningGameHash(disc->rio_game_hash, !disc->rio_game_hash_is_saved);
 

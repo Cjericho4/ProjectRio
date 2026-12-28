@@ -21,14 +21,15 @@ bool IsMarioSuperstarBaseball(std::string_view game_id);
 // all give the same hashes.
 struct RioGameHash
 {
-  enum class Status
+  // Not called Status, because that's a macro in X11's headers on Linux
+  enum class HashStatus
   {
     Complete,
     Unreadable,  // Part of the game is missing or can't be read. The hashes aren't filled in.
     Cancelled,   // The progress callback stopped it. The hashes aren't filled in.
   };
 
-  Status status = Status::Unreadable;
+  HashStatus status = HashStatus::Unreadable;
   // Everything in the game: Volume::GetSyncHash plus the contents of every file.
   Common::SHA1::Digest game_hash{};
   // Only the game's code: main.dol, then aaaa.dat.

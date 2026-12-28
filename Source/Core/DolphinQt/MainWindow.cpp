@@ -1258,7 +1258,7 @@ bool MainWindow::CheckRioGame(BootParameters* parameters, std::string* error)
   progress.GetRaw()->exec();
 
   disc->rio_game_hash = future.get();
-  if (disc->rio_game_hash->status == DiscIO::RioGameHash::Status::Cancelled)
+  if (disc->rio_game_hash->status == DiscIO::RioGameHash::HashStatus::Cancelled)
     return false;
 
   // With Riivolution patches, the hash isn't only of the file
