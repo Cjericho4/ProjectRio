@@ -161,8 +161,11 @@ std::string FileStemForName(const std::string& name)
   std::string stem = name;
   for (char& c : stem)
   {
-    if (static_cast<unsigned char>(c) < 0x20 || std::string_view("<>:\"/\\|?*").contains(c))
+    if (static_cast<unsigned char>(c) < 0x20 ||
+        std::string_view("<>:\"/\\|?*").find(c) != std::string_view::npos)
+    {
       c = '_';
+    }
   }
   // Would be a hidden file on Mac and Linux
   if (stem.front() == '.')

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <iostream>
 #include <picojson.h>
 #include <sstream>
 #include <map>
