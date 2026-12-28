@@ -63,6 +63,8 @@ public:
   void SetPaused(bool paused);
 
   State GetState(const std::string& path) const;
+  // The saved hash of a copy, if it hasn't changed since
+  std::optional<DiscIO::RioGameHash> GetSavedHash(const std::string& path) const;
 
   // Saves the result of a check that was made elsewhere. The stamp is from before the check.
   void Store(const std::string& path, const std::optional<FileStamp>& stamp,

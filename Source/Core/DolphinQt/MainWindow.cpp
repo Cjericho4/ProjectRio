@@ -1202,6 +1202,17 @@ bool MainWindow::CheckRioGame(BootParameters* parameters)
   // The other players are starting the game too, so netplay can't be cancelled
   const bool is_netplay = parameters->boot_session_data.GetNetplaySettings() != nullptr;
 
+  // Without a game mode nothing is blocked or uploaded, so a saved result will do
+  if (!Core::GetActiveTagSet(is_netplay).has_value())
+  {
+    if (const auto saved_hash = game_list_model.GetSavedRioGameHash(disc->path))
+    {
+      disc->rio_game_hash = saved_hash;
+      disc->rio_game_hash_is_saved = true;
+      return BootManager::CheckRioGameIsAllowed(parameters);
+    }
+  }
+
   constexpr int PROGRESS_STEPS = 1000;
   ParallelProgressDialog progress(
       tr("Checking that your copy of Mario Superstar Baseball is original..."),
@@ -1358,7 +1369,7 @@ void MainWindow::ShowLocalPlayersWindow()
 {
   if (!m_local_players_window)
   {
-    m_local_players_window = new LocalPlayersWindow(this);
+    m_local_players_window = new LocalPlayersWindow(m_game_list->GetGameListModel(), this);
     InstallHotkeyFilter(m_local_players_window);
   }
 

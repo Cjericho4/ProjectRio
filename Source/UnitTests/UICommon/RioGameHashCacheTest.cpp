@@ -167,6 +167,7 @@ TEST_F(RioGameHashCacheTest, UnreadableIsModifiedButNotSaved)
   m_unreadable = true;
   Open();
   EXPECT_EQ(Check(m_game), State::Modified);
+  EXPECT_EQ(Check(m_directory + "/missing.iso"), State::Modified);
 
   m_unreadable = false;
   EXPECT_EQ(Check(m_game), State::Original);
@@ -238,7 +239,11 @@ TEST_F(RioGameHashCacheTest, StoreSavesOnlyIfTheFileIsUnchanged)
   EXPECT_EQ(Check(m_game), State::Original);
   EXPECT_EQ(m_hashes, 0);
 
+  ASSERT_TRUE(m_cache->GetSavedHash(m_game).has_value());
+  EXPECT_EQ(m_cache->GetSavedHash(m_game)->game_hash, OriginalHash().game_hash);
+
   Write(m_game, "modified!");
+  EXPECT_FALSE(m_cache->GetSavedHash(m_game).has_value());
   m_cache->Request(m_game);
   m_cache->Store(m_game, stamp, OriginalHash());
   EXPECT_EQ(Check(m_game), State::Modified);

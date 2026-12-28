@@ -113,6 +113,20 @@ RioGameHashCache::State RioGameHashCache::GetState(const std::string& path) cons
   return it == m_states.end() ? State::Unknown : it->second;
 }
 
+std::optional<DiscIO::RioGameHash>
+RioGameHashCache::GetSavedHash(const std::string& path) const
+{
+  const std::optional<FileStamp> stamp = GetFileStamp(path);
+  if (!stamp)
+    return std::nullopt;
+
+  std::lock_guard lk(m_mutex);
+  const auto it = m_saved.find(path);
+  if (it == m_saved.end() || it->second.stamp != *stamp)
+    return std::nullopt;
+  return it->second.hash;
+}
+
 void RioGameHashCache::Store(const std::string& path, const std::optional<FileStamp>& stamp,
                              const DiscIO::RioGameHash& hash)
 {
@@ -220,9 +234,15 @@ void RioGameHashCache::ThreadLoop()
     bool has_result = false;
     bool file_changed = false;
 
-    if (m_discard_current || !stamp)
+    if (m_discard_current)
     {
-      // Removed, requested again or deleted
+      // Removed or requested again
+    }
+    else if (!stamp)
+    {
+      // The file is gone or can't be read
+      m_states[path] = State::Modified;
+      has_result = true;
     }
     else if (look_up)
     {

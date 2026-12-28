@@ -34,6 +34,12 @@ GameListModel::GameListModel(QObject* parent)
 {
   connect(&Settings::Instance(), &Settings::EmulationStateChanged, this,
           &GameListModel::UpdateRioGameChecksPaused);
+  connect(&Settings::Instance(), &Settings::GameListRefreshStarted, this,
+          [this] { m_refreshing = true; });
+  connect(&Settings::Instance(), &Settings::GameListRefreshCompleted, this, [this] {
+    m_refreshing = false;
+    emit RioGamesChanged();
+  });
 
   connect(&m_tracker, &GameTracker::GameLoaded, this, &GameListModel::AddGame);
   connect(&m_tracker, &GameTracker::GameUpdated, this, &GameListModel::UpdateGame);
@@ -365,6 +371,7 @@ void GameListModel::AddGame(const std::shared_ptr<const UICommon::GameFile>& gam
   m_games.push_back(game);
   RequestRioGameCheck(*game);
   endInsertRows();
+  emit RioGamesChanged();
 }
 
 void GameListModel::UpdateGame(const std::shared_ptr<const UICommon::GameFile>& game)
@@ -391,6 +398,7 @@ void GameListModel::RemoveGame(const std::string& path)
   m_games.removeAt(entry);
   m_rio_game_hashes.Remove(path);
   endRemoveRows();
+  emit RioGamesChanged();
 }
 
 std::shared_ptr<const UICommon::GameFile> GameListModel::FindGame(const std::string& path) const
@@ -543,6 +551,12 @@ void GameListModel::UpdateRioGameChecksPaused()
                               Core::GetState() != Core::State::Uninitialized);
 }
 
+std::optional<DiscIO::RioGameHash>
+GameListModel::GetSavedRioGameHash(const std::string& path) const
+{
+  return m_rio_game_hashes.GetSavedHash(path);
+}
+
 void GameListModel::StoreRioGameHash(
     const std::string& path, const std::optional<UICommon::RioGameHashCache::FileStamp>& stamp,
     const DiscIO::RioGameHash& hash)
@@ -555,4 +569,23 @@ void GameListModel::OnRioGameChecked(const std::string& path)
   const int index = FindGameIndex(path);
   if (index >= 0)
     emit dataChanged(createIndex(index, 0), createIndex(index, columnCount(QModelIndex()) - 1));
+  emit RioGamesChanged();
+}
+
+UICommon::RioGameHashCache::State GameListModel::GetBestRioGameState() const
+{
+  using State = UICommon::RioGameHashCache::State;
+
+  State best = m_refreshing ? State::Unknown : State::Modified;
+  for (const auto& game : m_games)
+  {
+    if (!IsRioBaseball(*game))
+      continue;
+    const State state = GetRioGameState(*game);
+    if (state == State::Original)
+      return state;
+    if (state == State::Unknown)
+      best = state;
+  }
+  return best;
 }

@@ -89,11 +89,20 @@ public:
   // Whether a copy of Mario Superstar Baseball is modified. Unknown for other games, and until the
   // copy has been checked.
   UICommon::RioGameHashCache::State GetRioGameState(const UICommon::GameFile& game) const;
+  // Original if any copy in the games list is, including ones that are filtered out. Otherwise
+  // Unknown if that could still change, and Modified if there's no original copy.
+  UICommon::RioGameHashCache::State GetBestRioGameState() const;
   // Keeps the background checks from slowing down the check when booting
   void SetRioBootCheckRunning(bool running);
+  std::optional<DiscIO::RioGameHash> GetSavedRioGameHash(const std::string& path) const;
   void StoreRioGameHash(const std::string& path,
                         const std::optional<UICommon::RioGameHashCache::FileStamp>& stamp,
                         const DiscIO::RioGameHash& hash);
+
+signals:
+  // A copy of Mario Superstar Baseball was added, removed or checked. A file that changes is removed
+  // and added again, so wait a moment before acting on a copy that's gone.
+  void RioGamesChanged();
 
 private:
   void RequestRioGameCheck(const UICommon::GameFile& game);
@@ -113,6 +122,7 @@ private:
   float m_scale = 1.0;
 
   bool m_rio_boot_check_running = false;
+  bool m_refreshing = false;
   // Last, so that its thread stops before anything else is destroyed
   UICommon::RioGameHashCache m_rio_game_hashes;
 };

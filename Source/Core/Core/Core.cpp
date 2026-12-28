@@ -176,6 +176,7 @@ static Common::EventHook s_frame_presented = AfterPresentEvent::Register(
 static GameName mGameBeingPlayed = GameName::UnknownGame;
 static std::mutex s_running_game_hash_mutex;
 static std::optional<DiscIO::RioGameHash> s_running_game_hash;
+static bool s_running_game_was_checked = false;
 const std::map<std::string, GameName> mGameMap = {{"GYQE01", GameName::MarioBaseball},
                                                   {"GFTE01", GameName::ToadstoolTour}};
 
@@ -1796,9 +1797,10 @@ std::optional<std::vector<std::string>> GetTagSetGeckoString()
   return tagset_active.value().gecko_codes_string();
 }
 
-void SetRunningGameHash(std::optional<DiscIO::RioGameHash> hash)
+void SetRunningGameHash(std::optional<DiscIO::RioGameHash> hash, bool checked_on_boot)
 {
   std::lock_guard lk(s_running_game_hash_mutex);
+  s_running_game_was_checked = checked_on_boot;
   s_running_game_hash = std::move(hash);
 }
 
@@ -1810,8 +1812,8 @@ std::optional<DiscIO::RioGameHash> GetRunningGameHash()
 
 bool IsRunningOriginalGame()
 {
-  const std::optional<DiscIO::RioGameHash> hash = GetRunningGameHash();
-  return hash && hash->IsVanilla();
+  std::lock_guard lk(s_running_game_hash_mutex);
+  return s_running_game_was_checked && s_running_game_hash && s_running_game_hash->IsVanilla();
 }
 
 bool GameSupportsTagSets()

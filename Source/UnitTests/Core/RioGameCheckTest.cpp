@@ -127,6 +127,29 @@ TEST_F(RioGameCheck, RiivolutionPatchesCountAsModified)
   EXPECT_EQ(s_alerts, 1);
 }
 
+TEST_F(RioGameCheck, SavedHashIsUsedWithoutGameMode)
+{
+  BootParameters boot = MakeBoot(FakeDisc{}.Build(), OriginalHash());
+  std::get<BootParameters::Disc>(boot.parameters).rio_game_hash_is_saved = true;
+  EXPECT_TRUE(BootManager::CheckRioGameIsAllowed(&boot));
+  ASSERT_TRUE(Core::GetRunningGameHash().has_value());
+  EXPECT_EQ(Core::GetRunningGameHash()->game_hash, OriginalHash().game_hash);
+  // So that a game mode picked now doesn't count
+  EXPECT_FALSE(Core::IsRunningOriginalGame());
+  EXPECT_EQ(s_alerts, 0);
+}
+
+TEST_F(RioGameCheck, SavedHashIsNotTrustedWithGameMode)
+{
+  TurnOnGameMode();
+  // The disc is modified, but the saved hash says it isn't
+  BootParameters boot = MakeBoot(FakeDisc{}.Build(), OriginalHash());
+  std::get<BootParameters::Disc>(boot.parameters).rio_game_hash_is_saved = true;
+  EXPECT_FALSE(BootManager::CheckRioGameIsAllowed(&boot));
+  EXPECT_FALSE(Core::IsRunningOriginalGame());
+  EXPECT_EQ(s_alerts, 1);
+}
+
 TEST_F(RioGameCheck, OtherGamesAreNotChecked)
 {
   TurnOnGameMode();
