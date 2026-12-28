@@ -162,8 +162,6 @@ void LocalPlayersWidget::CreateLayout()
 
   m_quick_match_box = new QGroupBox(tr("Local Quick Match"));
   m_quick_match_checkbox = new QCheckBox(tr("Quick Match Set-up"));
-  m_quick_match_checkbox->setToolTip(
-      tr("Starts the game in a new match between two saved rosters, skipping the menus."));
   m_quick_match = new QuickMatchWidget;
   m_quick_match->hide();
   m_quick_match_status = new QLabel;
@@ -393,6 +391,15 @@ void LocalPlayersWidget::SetTagSet()
   std::optional<Tag::TagSet> selected_tagset = m_tagset_combobox_map[m_local_tagset->currentIndex()];
   Core::SetTagSet(selected_tagset, false);
 
+  const bool allows_quick_match = Tag::AllowsQuickMatch(selected_tagset);
+  if (!allows_quick_match)
+    m_quick_match_checkbox->setChecked(false);
+  m_quick_match_checkbox->setEnabled(allows_quick_match);
+  m_quick_match_checkbox->setToolTip(
+      allows_quick_match ?
+          tr("Starts the game in a new match between two saved rosters, skipping the menus.") :
+          tr("This Game Mode doesn't allow Quick Match"));
+
   m_game_mode_description->clear();
   if (!selected_tagset.has_value())
   {
@@ -545,14 +552,6 @@ void LocalPlayersWidget::ApplyQuickMatch()
   if (Core::GetState() != Core::State::Uninitialized)
   {
     m_quick_match_status->setText(tr("These settings apply the next time the game is started."));
-    return;
-  }
-
-  if (!Tag::AllowsQuickMatch(Core::GetActiveTagSet(false)))
-  {
-    Gecko::setFastResetFromHUD(false);
-    m_quick_match_status->setText(
-        tr("This Game Mode doesn't allow Quick Match. The game will start from the menus."));
     return;
   }
 
