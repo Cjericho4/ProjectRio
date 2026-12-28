@@ -174,6 +174,9 @@ static Common::EventHook s_frame_presented = AfterPresentEvent::Register(
     "Core Frame Presented");
 
 static GameName mGameBeingPlayed = GameName::UnknownGame;
+// Protects the change from booting to running, so that a stop can't get lost in between
+static std::mutex s_boot_mutex;
+static bool s_cancel_boot = false;
 static std::mutex s_running_game_hash_mutex;
 static std::optional<DiscIO::RioGameHash> s_running_game_hash;
 static bool s_running_game_was_checked = false;
@@ -849,6 +852,7 @@ bool Init(Core::System& system, std::unique_ptr<BootParameters> boot, const Wind
   g_video_backend->PrepareWindow(prepared_wsi);
 
   // Start the emu thread
+  s_cancel_boot = false;
   s_is_booting.Set();
   s_emu_thread = std::thread(EmuThread, std::ref(system), std::move(boot), prepared_wsi);
 
@@ -878,6 +882,17 @@ void Stop()  // - Hammertime!
 {
   if (GetState() == State::Stopping || GetState() == State::Uninitialized)
     return;
+
+  {
+    // The CPU can't be stopped before it's set up, and trying to would leave the game stuck. In
+    // netplay, this happens when another player's copy of the game isn't allowed.
+    std::lock_guard lk(s_boot_mutex);
+    if (GetState() == State::Starting)
+    {
+      s_cancel_boot = true;
+      return;
+    }
+  }
 
 #ifdef USE_RETRO_ACHIEVEMENTS
   AchievementManager::GetInstance().CloseGame();
@@ -1215,11 +1230,20 @@ static void EmuThread(Core::System& system, std::unique_ptr<BootParameters> boot
   AudioCommon::PostInitSoundStream(system);
 
   // The hardware is initialized.
-  s_hardware_initialized = true;
-  s_is_booting.Clear();
+  {
+    std::lock_guard lk(s_boot_mutex);
+    s_hardware_initialized = true;
+    s_is_booting.Clear();
 
-  // Set execution state to known values (CPU/FIFO/Audio Paused)
-  system.GetCPU().Break();
+    // Set execution state to known values (CPU/FIFO/Audio Paused)
+    system.GetCPU().Break();
+
+    if (s_cancel_boot)
+    {
+      system.GetFifo().CancelGpuLoop();
+      return;
+    }
+  }
 
   // Load GCM/DOL/ELF whatever ... we boot with the interpreter core
   system.GetPowerPC().SetMode(PowerPC::CoreMode::Interpreter);
