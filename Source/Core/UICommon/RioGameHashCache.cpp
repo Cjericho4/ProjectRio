@@ -366,4 +366,25 @@ void RioGameHashCache::Save() const
   if (!File::CreateFullPath(m_cache_path) || !File::WriteStringToFile(m_cache_path, contents))
     WARN_LOG_FMT(COMMON, "Failed to save {}", m_cache_path);
 }
+
+NetPlay::SyncIdentifierComparison
+CompareRioGameHash(const Common::SHA1::Digest& host_hash, RioGameHashCache::State state,
+                   const std::optional<DiscIO::RioGameHash>& saved_hash)
+{
+  using State = RioGameHashCache::State;
+
+  if (state == State::Unknown)
+    return NetPlay::SyncIdentifierComparison::Unknown;
+
+  if (saved_hash)
+  {
+    return saved_hash->game_hash == host_hash ? NetPlay::SyncIdentifierComparison::SameGame :
+                                                NetPlay::SyncIdentifierComparison::DifferentHash;
+  }
+
+  // An original copy without a saved hash has just changed. A modified one can't be read, or is a
+  // Riivolution mod.
+  return state == State::Original ? NetPlay::SyncIdentifierComparison::Unknown :
+                                    NetPlay::SyncIdentifierComparison::DifferentHash;
+}
 }  // namespace UICommon

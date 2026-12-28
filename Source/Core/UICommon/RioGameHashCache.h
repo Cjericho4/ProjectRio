@@ -14,6 +14,7 @@
 #include <thread>
 
 #include "Common/CommonTypes.h"
+#include "Core/SyncIdentifier.h"
 #include "DiscIO/RioGameHash.h"
 
 namespace UICommon
@@ -112,4 +113,10 @@ private:
 
   std::thread m_thread;
 };
+
+// Compares a player's copy with the host's, for copies that are otherwise the same game. Unknown
+// means that the copy still has to be checked.
+NetPlay::SyncIdentifierComparison
+CompareRioGameHash(const Common::SHA1::Digest& host_hash, RioGameHashCache::State state,
+                   const std::optional<DiscIO::RioGameHash>& saved_hash);
 }  // namespace UICommon

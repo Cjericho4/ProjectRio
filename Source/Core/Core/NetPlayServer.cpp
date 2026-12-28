@@ -447,6 +447,8 @@ static void SendSyncIdentifier(sf::Packet& spac, const SyncIdentifier& sync_iden
 
   for (const u8& x : sync_identifier.sync_hash)
     spac << x;
+  for (const u8& x : sync_identifier.rio_game_hash)
+    spac << x;
 }
 
 // called from ---NETPLAY--- thread

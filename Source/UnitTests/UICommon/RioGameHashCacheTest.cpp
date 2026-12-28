@@ -286,6 +286,31 @@ TEST_F(RioGameHashCacheTest, FolderStampCoversTheWholeGame)
   EXPECT_FALSE(RioGameHashCache::GetFileStamp(m_directory + "/missing.iso").has_value());
 }
 
+TEST(CompareRioGameHash, Results)
+{
+  using Status = NetPlay::SyncIdentifierComparison;
+  const DiscIO::RioGameHash original = OriginalHash();
+  DiscIO::RioGameHash modified = OriginalHash();
+  modified.game_hash[0] ^= 1;
+
+  const auto compare = [&](State state, const std::optional<DiscIO::RioGameHash>& hash) {
+    return UICommon::CompareRioGameHash(original.game_hash, state, hash);
+  };
+  EXPECT_EQ(compare(State::Original, original), Status::SameGame);
+  EXPECT_EQ(compare(State::Modified, modified), Status::DifferentHash);
+  // Can't be read, or a Riivolution mod
+  EXPECT_EQ(compare(State::Modified, std::nullopt), Status::DifferentHash);
+  // Not checked yet, or changed since
+  EXPECT_EQ(compare(State::Unknown, original), Status::Unknown);
+  EXPECT_EQ(compare(State::Original, std::nullopt), Status::Unknown);
+
+  // Two players with the same mod
+  EXPECT_EQ(UICommon::CompareRioGameHash(modified.game_hash, State::Modified, modified),
+            Status::SameGame);
+  EXPECT_EQ(UICommon::CompareRioGameHash(modified.game_hash, State::Original, original),
+            Status::DifferentHash);
+}
+
 // Hashes a real file, instead of using the stand-in above
 TEST_F(RioGameHashCacheTest, HashesDiscs)
 {

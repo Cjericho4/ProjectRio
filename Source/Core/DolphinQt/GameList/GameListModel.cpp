@@ -533,6 +533,34 @@ GameListModel::GetRioGameState(const UICommon::GameFile& game) const
   return m_rio_game_hashes.GetState(game.GetFilePath());
 }
 
+NetPlay::SyncIdentifier GameListModel::GetSyncIdentifier(const UICommon::GameFile& game) const
+{
+  NetPlay::SyncIdentifier identifier = game.GetSyncIdentifier();
+  if (IsRioBaseball(game) && !game.IsModDescriptor())
+  {
+    if (const auto hash = GetSavedRioGameHash(game.GetFilePath()))
+      identifier.rio_game_hash = hash->game_hash;
+  }
+  return identifier;
+}
+
+NetPlay::SyncIdentifierComparison
+GameListModel::CompareSyncIdentifier(const UICommon::GameFile& game,
+                                     const NetPlay::SyncIdentifier& sync_identifier) const
+{
+  const auto result = game.CompareSyncIdentifier(sync_identifier);
+  if (!IsRioBaseball(game) || sync_identifier.rio_game_hash == Common::SHA1::Digest{} ||
+      (result != NetPlay::SyncIdentifierComparison::SameGame &&
+       result != NetPlay::SyncIdentifierComparison::DifferentHash))
+  {
+    return result;
+  }
+
+  return UICommon::CompareRioGameHash(
+      sync_identifier.rio_game_hash, GetRioGameState(game),
+      game.IsModDescriptor() ? std::nullopt : GetSavedRioGameHash(game.GetFilePath()));
+}
+
 void GameListModel::RequestRioGameCheck(const UICommon::GameFile& game)
 {
   if (IsRioBaseball(game) && !game.IsModDescriptor())

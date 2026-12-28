@@ -92,6 +92,12 @@ public:
   // Original if any copy in the games list is, including ones that are filtered out. Otherwise
   // Unknown if that could still change, and Modified if there's no original copy.
   UICommon::RioGameHashCache::State GetBestRioGameState() const;
+  // Like the GameFile functions, but these also cover the contents of Mario Superstar Baseball's
+  // files. The comparison is Unknown if that still has to be checked.
+  NetPlay::SyncIdentifier GetSyncIdentifier(const UICommon::GameFile& game) const;
+  NetPlay::SyncIdentifierComparison
+  CompareSyncIdentifier(const UICommon::GameFile& game,
+                        const NetPlay::SyncIdentifier& sync_identifier) const;
   // Keeps the background checks from slowing down the check when booting
   void SetRioBootCheckRunning(bool running);
   std::optional<DiscIO::RioGameHash> GetSavedRioGameHash(const std::string& path) const;

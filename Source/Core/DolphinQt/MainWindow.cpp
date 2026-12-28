@@ -1833,8 +1833,10 @@ bool MainWindow::NetPlayHost(const UICommon::GameFile& game)
     return false;
   }
 
-  Settings::Instance().GetNetPlayServer()->ChangeGame(game.GetSyncIdentifier(),
-                                                      m_game_list->GetNetPlayName(game));
+  const auto sync_identifier = m_game_list->GetGameListModel().GetSyncIdentifier(game);
+  const std::string netplay_name = m_game_list->GetNetPlayName(game);
+  m_netplay_dialog->SetHostedGame(game.GetFilePath(), netplay_name, sync_identifier);
+  Settings::Instance().GetNetPlayServer()->ChangeGame(sync_identifier, netplay_name);
 
   // Join our local server
   return NetPlayJoin();

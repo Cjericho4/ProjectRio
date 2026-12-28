@@ -25,6 +25,11 @@ struct SyncIdentifier
   // The way the hash is calculated may change with updates to Dolphin.
   std::array<u8, 20> sync_hash{};
 
+  // The hash of everything in the game, from DiscIO::RioGameHash. Only set for copies of Mario
+  // Superstar Baseball that have been checked, and all zeros otherwise. sync_hash doesn't cover the
+  // contents of the game's files, so most mods don't change it.
+  std::array<u8, 20> rio_game_hash{};
+
   bool operator==(const SyncIdentifier&) const = default;
 };
 
