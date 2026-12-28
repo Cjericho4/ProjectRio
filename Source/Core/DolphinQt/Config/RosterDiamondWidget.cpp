@@ -5,11 +5,13 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 
 #include <QFontMetricsF>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QtMath>
 
 #include "Core/MSB_Roster.h"
 
@@ -117,28 +119,42 @@ void RosterDiamondWidget::paintEvent(QPaintEvent*)
 
   painter.setClipRect(field);
 
-  // The outfield, between two foul lines at 45 degrees
-  QPainterPath fair(home);
-  fair.arcTo(circle(home, 0.89 * unit), 45, 90);
-  fair.closeSubpath();
-  painter.fillPath(fair, GRASS);
+  constexpr double BASE = 0.27;
+  constexpr double OUTFIELD_DEPTH = 0.89;
+  constexpr double DIRT_DEPTH = 0.68;
 
-  // The infield: dirt around a square of grass
-  constexpr double BASE = 0.29;
-  QPainterPath dirt(home);
-  dirt.arcTo(circle(home, 0.60 * unit), 45, 90);
-  dirt.closeSubpath();
-  painter.fillPath(dirt, DIRT);
+  // The outfield and the infield dirt curve around the mound rather than home, as on a real field.
+  // This is how far across and up each one meets the foul lines, which are at 45 degrees.
+  const auto foul_corner = [](double depth) {
+    const double radius = depth - BASE;
+    return (BASE + std::sqrt(2 * radius * radius - BASE * BASE)) / 2;
+  };
+  const auto fill_fair = [&](double depth, const QColor& color) {
+    const double corner = foul_corner(depth);
+    const double angle = qRadiansToDegrees(std::atan2(corner - BASE, corner));
+    QPainterPath path(home);
+    path.arcTo(circle(from_home(0, BASE), (depth - BASE) * unit), angle, 180 - 2 * angle);
+    path.closeSubpath();
+    painter.fillPath(path, color);
+  };
+  fill_fair(OUTFIELD_DEPTH, GRASS);
+  fill_fair(DIRT_DEPTH, DIRT);
 
   const QPointF first = from_home(BASE, BASE);
   const QPointF second = from_home(0, BASE * 2);
   const QPointF third = from_home(-BASE, BASE);
-  painter.setPen(QPen(CHALK, 0.006 * unit));
-  painter.setBrush(INFIELD_GRASS);
-  painter.drawPolygon(QPolygonF({home, first, second, third}));
 
-  painter.drawLine(home, from_home(0.89 * 0.7071, 0.89 * 0.7071));
-  painter.drawLine(home, from_home(-0.89 * 0.7071, 0.89 * 0.7071));
+  // The infield grass, with dirt left along the baselines
+  constexpr double GRASS_SIZE = BASE - 0.05;
+  painter.setPen(Qt::NoPen);
+  painter.setBrush(INFIELD_GRASS);
+  painter.drawPolygon(QPolygonF({from_home(0, BASE - GRASS_SIZE), from_home(GRASS_SIZE, BASE),
+                                 from_home(0, BASE + GRASS_SIZE), from_home(-GRASS_SIZE, BASE)}));
+
+  painter.setPen(QPen(CHALK, 0.006 * unit));
+  const double corner = foul_corner(OUTFIELD_DEPTH);
+  painter.drawLine(home, from_home(corner, corner));
+  painter.drawLine(home, from_home(-corner, corner));
 
   painter.setPen(Qt::NoPen);
   painter.setBrush(DIRT);

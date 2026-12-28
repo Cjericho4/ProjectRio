@@ -73,7 +73,7 @@ LineupWidget::LineupWidget(QWidget* parent) : QWidget(parent)
   m_facing = new QLabel;
   m_facing->setTextFormat(Qt::PlainText);
 
-  m_table = new QTableWidget(static_cast<int>(MSBRoster::PLAYERS_PER_ROSTER), NUM_COLUMNS);
+  m_table = new QTableWidget(static_cast<int>(MSBRoster::PLAYERS_PER_ROSTER), NUM_COLUMNS, this);
   m_table->setHorizontalHeaderLabels(
       {tr("Character"), tr("Pos"), tr("B"), tr("T"), QStringLiteral("\u2605")});
   m_table->horizontalHeaderItem(COLUMN_POSITION)->setToolTip(tr("Position"));
