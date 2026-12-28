@@ -8,6 +8,7 @@
 #include <vector>
 
 #include <gtest/gtest.h>
+#include <picojson.h>
 
 #include "Common/MsgHandler.h"
 #include "Common/TagSet.h"
@@ -15,6 +16,7 @@
 #include "Core/Boot/Boot.h"
 #include "Core/BootManager.h"
 #include "Core/Core.h"
+#include "Core/MSB_StatTracker.h"
 
 #include "DiscIO/RioGameHash.h"
 #include "DiscIO/VolumeDisc.h"
@@ -38,6 +40,8 @@ DiscIO::RioGameHash OriginalHash()
   hash.status = DiscIO::RioGameHash::Status::Complete;
   hash.game_hash = {0x71, 0x44, 0x5b, 0x8b, 0x88, 0x35, 0xf9, 0x26, 0x9d, 0x63,
                     0x55, 0x89, 0x22, 0xf7, 0x45, 0xb8, 0x46, 0x63, 0xde, 0x77};
+  hash.code_hash = {0x9e, 0x23, 0x65, 0xa5, 0x4b, 0x77, 0x49, 0x3c, 0x9a, 0x10,
+                    0xa5, 0x90, 0x63, 0xe5, 0x2f, 0x33, 0x2f, 0x1b, 0x4f, 0xe7};
   return hash;
 }
 
@@ -61,13 +65,13 @@ protected:
     Common::SetEnableAlert(false);
     Core::SetTagSet(std::nullopt, false);
     // Left over from the last game
-    Core::SetRunningOriginalGame(true);
+    Core::SetRunningGameHash(OriginalHash());
   }
 
   void TearDown() override
   {
     Core::SetTagSet(std::nullopt, false);
-    Core::SetRunningOriginalGame(false);
+    Core::SetRunningGameHash(std::nullopt);
     Common::SetEnableAlert(true);
     Common::RegisterMsgAlertHandler(nullptr);
   }
@@ -119,6 +123,7 @@ TEST_F(RioGameCheck, RiivolutionPatchesCountAsModified)
   boot.riivolution_patches.emplace_back();
   EXPECT_FALSE(BootManager::CheckRioGameIsAllowed(&boot));
   EXPECT_FALSE(Core::IsRunningOriginalGame());
+  EXPECT_FALSE(Core::GetRunningGameHash().has_value());
   EXPECT_EQ(s_alerts, 1);
 }
 
@@ -132,4 +137,24 @@ TEST_F(RioGameCheck, OtherGamesAreNotChecked)
   EXPECT_FALSE(std::get<BootParameters::Disc>(boot.parameters).rio_game_hash.has_value());
   EXPECT_FALSE(Core::IsRunningOriginalGame());
   EXPECT_EQ(s_alerts, 0);
+}
+
+TEST_F(RioGameCheck, StatFileHasHashes)
+{
+  const auto read = [](bool decoded) {
+    StatTracker tracker;
+    tracker.init();
+    picojson::value json;
+    EXPECT_EQ(picojson::parse(json, tracker.getStatJSON(decoded)), "");
+    return std::pair(json.get("Code Hash").to_str(), json.get("Game Hash").to_str());
+  };
+  const std::pair<std::string, std::string> original{"9e2365a54b77493c9a10a59063e52f332f1b4fe7",
+                                                     "71445b8b8835f9269d63558922f745b84663de77"};
+
+  Core::SetRunningGameHash(OriginalHash());
+  EXPECT_EQ(read(false), original);
+  EXPECT_EQ(read(true), original);
+
+  Core::SetRunningGameHash(std::nullopt);
+  EXPECT_EQ(read(false), (std::pair<std::string, std::string>{}));
 }

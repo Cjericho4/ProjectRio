@@ -21,6 +21,7 @@
 #include "VideoCommon/OnScreenDisplay.h"
 #include <fmt/chrono.h>
 #include <fmt/format.h>
+#include <fmt/ranges.h>
 
 #include <iostream>
 #include "Config/MainSettings.h"
@@ -1106,6 +1107,16 @@ std::string StatTracker::getStatJSON(bool inDecode, bool hide_riokey){
     json_stream << "  \"Average Ping\": " << std::to_string(m_game_info.avg_ping) << ",\n";
     json_stream << "  \"Lag Spikes\": " << std::to_string(m_game_info.lag_spikes) << ",\n";
     json_stream << "  \"Version\": \"" << Common::GetRioRevStr() << "\",\n";
+
+    // Empty if the hash doesn't describe the game that was played. See Core::GetRunningGameHash
+    std::string code_hash;
+    std::string game_hash;
+    if (const auto hash = Core::GetRunningGameHash()){
+        code_hash = fmt::format("{:02x}", fmt::join(hash->code_hash, ""));
+        game_hash = fmt::format("{:02x}", fmt::join(hash->game_hash, ""));
+    }
+    json_stream << "  \"Code Hash\": \"" << code_hash << "\",\n";
+    json_stream << "  \"Game Hash\": \"" << game_hash << "\",\n";
 
     json_stream << "  \"Character Game Stats\": {\n";
 

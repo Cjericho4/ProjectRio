@@ -21,6 +21,7 @@
 #include "Core/HW/Memmap.h"
 #include "Core/GeckoCodeConfig.h"
 #include "Core/MSB_GenerateQuickMatchSetupGeckoCode.h"
+#include "DiscIO/RioGameHash.h"
 
 struct BootParameters;
 struct WindowSystemInfo;
@@ -282,9 +283,12 @@ bool isNetplay();
 std::optional<std::vector<std::string>> GetTagSetGeckoString();
 bool GameSupportsTagSets();
 
-// Whether the disc that was booted is an unmodified copy of Mario Superstar Baseball. Games are only
-// submitted to Rio Web when it is.
-void SetRunningOriginalGame(bool original);
+// The hash of the running copy of Mario Superstar Baseball. This is empty when the hash wouldn't
+// describe what's running: the disc couldn't be read, was swapped after booting or has Riivolution
+// patches, or it's another game.
+void SetRunningGameHash(std::optional<DiscIO::RioGameHash> hash);
+std::optional<DiscIO::RioGameHash> GetRunningGameHash();
+// Games are only submitted to Rio Web when this is true.
 bool IsRunningOriginalGame();
 
 static const u32 aRelState = 0x800E877C;

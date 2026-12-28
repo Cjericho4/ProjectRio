@@ -434,7 +434,7 @@ void DVDInterface::InsertDiscCallback(Core::System& system, u64 userdata, s64 cy
   std::unique_ptr<DiscIO::VolumeDisc> new_disc = DiscIO::CreateDisc(di.m_disc_path_to_insert);
 
   // Only the disc that was booted has been checked. Hashing this one would freeze the game.
-  Core::SetRunningOriginalGame(false);
+  Core::SetRunningGameHash(std::nullopt);
 
   if (new_disc)
     di.SetDisc(std::move(new_disc), {});

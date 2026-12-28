@@ -60,7 +60,7 @@ namespace BootManager
 {
 bool CheckRioGameIsAllowed(BootParameters* boot)
 {
-  Core::SetRunningOriginalGame(false);
+  Core::SetRunningGameHash(std::nullopt);
 
   auto* disc = std::get_if<BootParameters::Disc>(&boot->parameters);
   if (!disc || !disc->volume || disc->volume->GetGameID() != "GYQE01")
@@ -69,12 +69,16 @@ bool CheckRioGameIsAllowed(BootParameters* boot)
   if (!disc->rio_game_hash)
     disc->rio_game_hash = DiscIO::CalculateRioGameHash(*disc->volume);
 
-  // Riivolution patches can change the game's memory as well as its files
-  if (disc->rio_game_hash->IsVanilla() && boot->riivolution_patches.empty())
+  // Riivolution patches can change the game's memory as well as its files, so the hash of the disc
+  // doesn't describe the game when there are any
+  if (disc->rio_game_hash->status == DiscIO::RioGameHash::Status::Complete &&
+      boot->riivolution_patches.empty())
   {
-    Core::SetRunningOriginalGame(true);
-    return true;
+    Core::SetRunningGameHash(disc->rio_game_hash);
   }
+
+  if (Core::IsRunningOriginalGame())
+    return true;
 
   const bool is_netplay = NetPlay::IsNetPlayRunning();
   if (!Core::GetActiveTagSet(is_netplay).has_value())
