@@ -59,6 +59,7 @@ private:
   void SaveLocalGameOptions();
 
   QGroupBox* m_player_box;
+  QGroupBox* m_game_mode_box;
   QGroupBox* m_options_box;
   QGroupBox* m_fast_reset_box;
   QGridLayout* m_player_layout;

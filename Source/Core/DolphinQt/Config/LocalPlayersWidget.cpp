@@ -59,9 +59,16 @@ LocalPlayersWidget::LocalPlayersWidget(QWidget* parent) : QWidget(parent)
 void LocalPlayersWidget::CreateLayout()
 {
   m_player_box = new QGroupBox(tr("Rio Accounts"));
+  m_game_mode_box = new QGroupBox(tr("Game Mode"));
   m_options_box = new QGroupBox(tr("Options"));
   m_player_layout = new QGridLayout();
   m_player_list = new QListWidget;
+  // Scrolls past this many accounts
+  constexpr int VISIBLE_ACCOUNTS = 4;
+  constexpr int ROW_PADDING = 4;
+  m_player_list->setFixedHeight(VISIBLE_ACCOUNTS * (m_player_list->fontMetrics().lineSpacing() +
+                                                    ROW_PADDING) +
+                                2 * m_player_list->frameWidth());
   m_local_tagset = new QComboBox();
 
   const auto line_height = QFontMetrics(font()).lineSpacing();
@@ -72,17 +79,10 @@ void LocalPlayersWidget::CreateLayout()
       Qt::ScrollBarAlwaysOn);
 
   auto* tagset_description = new QLabel;
-  tagset_description->setText(tr(
-    "Game Modes are pre-made ways to play the game.<br/>"
-    "Any necessary mods and/or game changes<br/>"
-    "are automatically applied when selecting<br/>"
-    "a Game Mode.<br/><br/>"
-    "Head to the <a href=\"https://www.projectrio.online/gamemode/\">Project Rio Website</a><br/>"
-    "to learn more about Game Modes!"
-  ));
-  tagset_description->setTextFormat(Qt::RichText);
-  tagset_description->setTextInteractionFlags(Qt::TextBrowserInteraction);
-  tagset_description->setOpenExternalLinks(true);
+  tagset_description->setText(
+      tr("Game Modes are pre-made ways to play the game. Any necessary mods and/or game changes "
+         "are automatically applied when selecting a Game Mode."));
+  tagset_description->setWordWrap(true);
 
   auto* gc_label0 = new QLabel(tr("Online Account:"));
   auto* gc_box0 = m_player_list_0 = new QComboBox();
@@ -126,24 +126,26 @@ void LocalPlayersWidget::CreateLayout()
   m_player_layout->addWidget(gc_box4, 5, 1, Qt::AlignLeft);
 
   auto* player_layout = new QVBoxLayout;
-  player_layout->addLayout(m_player_layout, 1);
-  player_layout->addWidget(m_add_button, 1);
-  player_layout->addSpacing(20);
-  player_layout->addWidget(m_player_list, 10);
-  player_layout->addWidget(m_remove_button, 1);
+  player_layout->addLayout(m_player_layout);
+  player_layout->addWidget(m_add_button);
+  player_layout->addWidget(m_player_list);
+  player_layout->addWidget(m_remove_button);
+  player_layout->addStretch();
   m_player_box->setLayout(player_layout);
 
   m_night_stadium = new QCheckBox(tr("Night Mario Stadium"));
   m_disable_replays = new QCheckBox(tr("Disable Replays"));
 
-  auto* options_layout = new QGridLayout;
-  options_layout->setAlignment(Qt::AlignTop);
-  options_layout->addWidget(new QLabel(tr("Game Mode:")), 0, 0);
-  options_layout->addWidget(m_local_tagset, 0, 1, 1, -1, Qt::AlignLeft);
-  options_layout->addWidget(tagset_description, 1, 0, 1, -1);
-  options_layout->addWidget(m_game_mode_description, 2, 0, 1, -1);
-  options_layout->addWidget(m_night_stadium, 3, 0, 1, -1);
-  options_layout->addWidget(m_disable_replays, 4, 0, 1, -1);
+  auto* game_mode_layout = new QVBoxLayout;
+  game_mode_layout->addWidget(m_local_tagset);
+  game_mode_layout->addWidget(tagset_description);
+  game_mode_layout->addWidget(m_game_mode_description);
+  game_mode_layout->addStretch();
+  m_game_mode_box->setLayout(game_mode_layout);
+
+  auto* options_layout = new QVBoxLayout;
+  options_layout->addWidget(m_night_stadium);
+  options_layout->addWidget(m_disable_replays);
   m_options_box->setLayout(options_layout);
 
   m_fast_reset_box = new QGroupBox(tr("Local Fast Reset"));
@@ -155,7 +157,6 @@ void LocalPlayersWidget::CreateLayout()
   auto* fast_reset_layout = new QVBoxLayout;
   fast_reset_layout->setAlignment(Qt::AlignTop);
   fast_reset_layout->addWidget(m_fast_reset_checkbox);
-  fast_reset_layout->addSpacing(8);
   fast_reset_layout->addWidget(m_fast_reset_status);
   m_fast_reset_box->setLayout(fast_reset_layout);
 
@@ -178,8 +179,13 @@ void LocalPlayersWidget::CreateLayout()
 
   auto* top_layout = new QHBoxLayout;
   top_layout->addWidget(m_player_box, 1);
-  top_layout->addWidget(m_options_box);
-  top_layout->addWidget(m_fast_reset_box);
+  top_layout->addWidget(m_game_mode_box, 1);
+
+  auto* side_layout = new QVBoxLayout;
+  side_layout->addWidget(m_options_box);
+  side_layout->addWidget(m_fast_reset_box);
+  side_layout->addStretch();
+  top_layout->addLayout(side_layout);
 
   auto* layout = new QVBoxLayout;
   layout->addLayout(top_layout);

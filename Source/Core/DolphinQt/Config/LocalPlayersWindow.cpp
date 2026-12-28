@@ -73,7 +73,7 @@ void LocalPlayersWindow::CreateMainLayout()
   layout->addWidget(m_button_box);
 
   WrapInScrollArea(this, layout);
-  setMinimumSize(900, 600);
+  setMinimumSize(900, 450);
 }
 
 void LocalPlayersWindow::ConnectWidgets()
