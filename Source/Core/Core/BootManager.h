@@ -4,6 +4,8 @@
 #pragma once
 
 #include <memory>
+#include <optional>
+#include <string>
 
 struct BootParameters;
 struct WindowSystemInfo;
@@ -12,11 +14,14 @@ namespace BootManager
 {
 bool BootCore(std::unique_ptr<BootParameters> parameters, const WindowSystemInfo& wsi);
 
-// Hashes a Mario Superstar Baseball disc, unless BootParameters::Disc::rio_game_hash is already set,
-// and remembers whether it's an original copy. If it isn't and a game mode is on, shows an alert and
-// returns false. BootCore calls this too, so calling it earlier is optional.
-// A saved hash is only used when no game mode is on.
-bool CheckRioGameIsAllowed(BootParameters* boot);
+// Remembers whether a Mario Superstar Baseball disc is an original copy. If a game mode is on and
+// it isn't, returns the reason that it can't boot. BootCore calls this too, and shows the reason.
+//
+// With a game mode on, this hashes the disc unless BootParameters::Disc::rio_game_hash is set to a
+// hash that isn't a saved one. Without a game mode it never hashes, because nothing is blocked or
+// uploaded, and tools like Bullpen boot the game many times without the GUI. The stat file's hashes
+// are then empty, unless the caller set the hash.
+std::optional<std::string> GetRioGameBootError(BootParameters* boot);
 
 // Synchronise Dolphin's configuration with the SYSCONF (which may have changed during emulation),
 // and restore settings that were overriden by per-game INIs or for some other reason.

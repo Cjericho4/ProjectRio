@@ -58,19 +58,19 @@
 
 namespace BootManager
 {
-bool CheckRioGameIsAllowed(BootParameters* boot)
+std::optional<std::string> GetRioGameBootError(BootParameters* boot)
 {
   Core::SetRunningGameHash(std::nullopt);
 
   auto* disc = std::get_if<BootParameters::Disc>(&boot->parameters);
-  if (!disc || !disc->volume || disc->volume->GetGameID() != "GYQE01")
-    return true;
+  if (!disc || !disc->volume || !DiscIO::IsMarioSuperstarBaseball(disc->volume->GetGameID()))
+    return std::nullopt;
 
   const bool is_netplay = NetPlay::IsNetPlayRunning();
   const bool has_game_mode = Core::GetActiveTagSet(is_netplay).has_value();
 
   // Faking a file's modified time can fool a saved hash
-  if (!disc->rio_game_hash || (disc->rio_game_hash_is_saved && has_game_mode))
+  if (has_game_mode && (!disc->rio_game_hash || disc->rio_game_hash_is_saved))
   {
     disc->rio_game_hash = DiscIO::CalculateRioGameHash(*disc->volume);
     disc->rio_game_hash_is_saved = false;
@@ -78,29 +78,31 @@ bool CheckRioGameIsAllowed(BootParameters* boot)
 
   // Riivolution patches can change the game's memory as well as its files, so the hash of the disc
   // doesn't describe the game when there are any
-  if (disc->rio_game_hash->status == DiscIO::RioGameHash::Status::Complete &&
-      boot->riivolution_patches.empty())
-  {
+  const bool has_patches = !boot->riivolution_patches.empty();
+  const bool is_complete =
+      disc->rio_game_hash && disc->rio_game_hash->status == DiscIO::RioGameHash::Status::Complete;
+  if (is_complete && !has_patches)
     Core::SetRunningGameHash(disc->rio_game_hash, !disc->rio_game_hash_is_saved);
-  }
 
   if (!has_game_mode || Core::IsRunningOriginalGame())
-    return true;
+    return std::nullopt;
 
-  // Critical, because players can turn off panic alerts
+  if (!is_complete && !has_patches)
+  {
+    return Common::GetStringT("This copy of Mario Superstar Baseball can't be read, so it can't be "
+                              "used with a game mode.\n\nMake sure that no other program is using "
+                              "it, or use another copy.");
+  }
   if (is_netplay)
   {
-    CriticalAlertFmtT("This copy of Mario Superstar Baseball is modified, so it can't be used with "
-                      "a game mode.\n\nUse an original copy, or ask the host to turn off the game "
-                      "mode.");
+    return Common::GetStringT("This copy of Mario Superstar Baseball is modified, so it can't be "
+                              "used with a game mode.\n\nUse an original copy, or ask the host to "
+                              "turn off the game mode.");
   }
-  else
-  {
-    CriticalAlertFmtT("This copy of Mario Superstar Baseball is modified, so it can't be used with "
-                      "a game mode.\n\nTurn off the game mode in Rio Config, or start an original "
-                      "copy.");
-  }
-  return false;
+  return Common::GetStringT(
+      "This copy of Mario Superstar Baseball is modified, so it can't be used "
+      "with a game mode.\n\nTurn off the game mode in Rio Config, or start "
+      "an original copy.");
 }
 
 // Boot the ISO or file
@@ -125,8 +127,12 @@ bool BootCore(std::unique_ptr<BootParameters> boot, const WindowSystemInfo& wsi)
     return false;
   }
 
-  if (!CheckRioGameIsAllowed(boot.get()))
+  if (const auto error = GetRioGameBootError(boot.get()))
+  {
+    // Critical, because players can turn off panic alerts
+    CriticalAlertFmt("{}", *error);
     return false;
+  }
 
   // Movie settings
   auto& movie = system.GetMovie();

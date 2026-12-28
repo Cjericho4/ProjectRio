@@ -26,6 +26,8 @@
 #include "Common/IniFile.h"
 
 #include "Core/LocalPlayersConfig.h"
+#include "DiscIO/RioGameHash.h"
+
 #include "DolphinQt/Config/AddLocalPlayers.h"
 
 #include "Core/ConfigManager.h"
@@ -419,27 +421,51 @@ void LocalPlayersWidget::CheckGameModesAreAllowed()
   // Never change the game mode of a game that's running. This is called again when it stops.
   if (Core::GetState() != Core::State::Uninitialized)
   {
-    const bool not_uploaded = !Settings::Instance().GetNetPlayClient() &&
-                              m_local_tagset->currentIndex() > 0 &&
-                              SConfig::GetInstance().GetGameID() == "GYQE01" &&
-                              !Core::IsRunningOriginalGame();
+    const bool not_uploaded =
+        !Settings::Instance().GetNetPlayClient() && m_local_tagset->currentIndex() > 0 &&
+        DiscIO::IsMarioSuperstarBaseball(SConfig::GetInstance().GetGameID()) &&
+        !Core::IsRunningOriginalGame();
     if (not_uploaded)
     {
-      m_game_mode_warning->setText(tr("This game was started without a game mode, so it won't be "
-                                      "uploaded. Start it again to use this game mode."));
+      const auto hash = Core::GetRunningGameHash();
+      if (!hash)
+      {
+        m_game_mode_warning->setText(tr("This game wasn't fully checked, so it won't be uploaded. "
+                                        "Start an original copy to use this game mode."));
+      }
+      else if (hash->IsVanilla())
+      {
+        m_game_mode_warning->setText(tr("This game was started without a game mode, so it won't be "
+                                        "uploaded. Start it again to use this game mode."));
+      }
+      else
+      {
+        m_game_mode_warning->setText(tr("This copy of the game is modified, so it won't be "
+                                        "uploaded. Start an original copy to use this game mode."));
+      }
     }
-    m_game_mode_warning->setVisible(not_uploaded);
+    // Otherwise, keep saying why the menu is off
+    m_game_mode_warning->setVisible(not_uploaded || !m_local_tagset->isEnabled());
     return;
   }
 
   const State state = m_game_list_model.GetBestRioGameState();
-  m_local_tagset->setEnabled(state == State::Original);
+  // The check when booting still protects a game mode, so it can stay on while a copy can't be
+  // read, and has to be possible to turn off
+  m_local_tagset->setEnabled(state == State::Original || state == State::Unreadable);
   m_game_mode_warning->setVisible(state != State::Original);
 
   if (state == State::Unknown)
   {
     // This keeps the game mode, which the check when booting still protects
     m_game_mode_warning->setText(tr("Checking your copies of Mario Superstar Baseball..."));
+  }
+  else if (state == State::Unreadable)
+  {
+    m_game_mode_warning->setText(
+        tr("Game modes need an original copy of Mario Superstar Baseball, "
+           "but a copy in your games list can't be read. Make sure that no "
+           "other program is using it."));
   }
   else if (state == State::Modified)
   {

@@ -30,12 +30,12 @@ add_library(discio
   NANDImporter.h
   NFSBlob.cpp
   NFSBlob.h
-  RioGameHash.cpp
-  RioGameHash.h
   RiivolutionParser.cpp
   RiivolutionParser.h
   RiivolutionPatcher.cpp
   RiivolutionPatcher.h
+  RioGameHash.cpp
+  RioGameHash.h
   ScrubbedBlob.cpp
   ScrubbedBlob.h
   SplitFileBlob.cpp

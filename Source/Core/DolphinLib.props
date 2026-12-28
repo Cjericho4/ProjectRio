@@ -477,9 +477,9 @@
     <ClInclude Include="DiscIO\MultithreadedCompressor.h" />
     <ClInclude Include="DiscIO\NANDImporter.h" />
     <ClInclude Include="DiscIO\NFSBlob.h" />
-    <ClInclude Include="DiscIO\RioGameHash.h" />
     <ClInclude Include="DiscIO\RiivolutionParser.h" />
     <ClInclude Include="DiscIO\RiivolutionPatcher.h" />
+    <ClInclude Include="DiscIO\RioGameHash.h" />
     <ClInclude Include="DiscIO\ScrubbedBlob.h" />
     <ClInclude Include="DiscIO\SplitFileBlob.h" />
     <ClInclude Include="DiscIO\TGCBlob.h" />
@@ -555,10 +555,10 @@
     <ClInclude Include="UICommon\GameFile.h" />
     <ClInclude Include="UICommon\GameFileCache.h" />
     <ClInclude Include="UICommon\NetPlayIndex.h" />
-    <ClInclude Include="UICommon\RioGameHashCache.h" />
     <ClInclude Include="UICommon\ResourcePack\Manager.h" />
     <ClInclude Include="UICommon\ResourcePack\Manifest.h" />
     <ClInclude Include="UICommon\ResourcePack\ResourcePack.h" />
+    <ClInclude Include="UICommon\RioGameHashCache.h" />
     <ClInclude Include="UICommon\UICommon.h" />
     <ClInclude Include="UICommon\USBUtils.h" />
     <ClInclude Include="UpdaterCommon\UI.h" />
@@ -1144,9 +1144,9 @@
     <ClCompile Include="DiscIO\LaggedFibonacciGenerator.cpp" />
     <ClCompile Include="DiscIO\NANDImporter.cpp" />
     <ClCompile Include="DiscIO\NFSBlob.cpp" />
-    <ClCompile Include="DiscIO\RioGameHash.cpp" />
     <ClCompile Include="DiscIO\RiivolutionParser.cpp" />
     <ClCompile Include="DiscIO\RiivolutionPatcher.cpp" />
+    <ClCompile Include="DiscIO\RioGameHash.cpp" />
     <ClCompile Include="DiscIO\ScrubbedBlob.cpp" />
     <ClCompile Include="DiscIO\SplitFileBlob.cpp" />
     <ClCompile Include="DiscIO\TGCBlob.cpp" />
@@ -1215,10 +1215,10 @@
     <ClCompile Include="UICommon\GameFile.cpp" />
     <ClCompile Include="UICommon\GameFileCache.cpp" />
     <ClCompile Include="UICommon\NetPlayIndex.cpp" />
-    <ClCompile Include="UICommon\RioGameHashCache.cpp" />
     <ClCompile Include="UICommon\ResourcePack\Manager.cpp" />
     <ClCompile Include="UICommon\ResourcePack\Manifest.cpp" />
     <ClCompile Include="UICommon\ResourcePack\ResourcePack.cpp" />
+    <ClCompile Include="UICommon\RioGameHashCache.cpp" />
     <ClCompile Include="UICommon\UICommon.cpp" />
     <ClCompile Include="UICommon\USBUtils.cpp" />
     <ClCompile Include="UpdaterCommon\UpdaterCommon.cpp" />

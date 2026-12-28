@@ -29,6 +29,9 @@ struct SyncIdentifier
   // Superstar Baseball that have been checked, and all zeros otherwise. sync_hash doesn't cover the
   // contents of the game's files, so most mods don't change it.
   std::array<u8, 20> rio_game_hash{};
+  // The host's copy is still being checked, so it can't be compared with yet. Copies that never get
+  // a hash, like Riivolution mods, are compared without one.
+  bool rio_game_is_checking = false;
 
   bool operator==(const SyncIdentifier&) const = default;
 };

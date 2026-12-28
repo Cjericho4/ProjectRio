@@ -207,9 +207,10 @@ private:
   PadMappingDialog* m_pad_mapping;
   NetPlay::SyncIdentifier m_current_game_identifier;
   std::string m_current_game_name;
-  // The game that this player is hosting, if the other players haven't been sent its hash yet
-  std::string m_unchecked_hosted_game_path;
-  std::string m_unchecked_hosted_game_name;
+  // The game that this player is hosting, and what the other players were sent
+  std::string m_hosted_game_path;
+  std::string m_hosted_game_name;
+  NetPlay::SyncIdentifier m_hosted_game_identifier;
   Common::Lazy<std::string> m_external_ip_address;
   std::string m_nickname;
   const GameListModel& m_game_list_model;

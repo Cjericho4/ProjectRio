@@ -90,8 +90,11 @@ public:
   // copy has been checked.
   UICommon::RioGameHashCache::State GetRioGameState(const UICommon::GameFile& game) const;
   // Original if any copy in the games list is, including ones that are filtered out. Otherwise
-  // Unknown if that could still change, and Modified if there's no original copy.
+  // Unknown if that could still change, Unreadable if there's a copy that can't be read, and
+  // Modified if there's no original copy.
   UICommon::RioGameHashCache::State GetBestRioGameState() const;
+  // The games list doesn't notice when a file inside of an extracted folder changes
+  void RecheckRioGameIfChanged(const UICommon::GameFile& game);
   // Like the GameFile functions, but these also cover the contents of Mario Superstar Baseball's
   // files. The comparison is Unknown if that still has to be checked.
   NetPlay::SyncIdentifier GetSyncIdentifier(const UICommon::GameFile& game) const;
@@ -106,8 +109,8 @@ public:
                         const DiscIO::RioGameHash& hash);
 
 signals:
-  // A copy of Mario Superstar Baseball was added, removed or checked. A file that changes is removed
-  // and added again, so wait a moment before acting on a copy that's gone.
+  // A copy of Mario Superstar Baseball was added, removed or checked. A file that changes is
+  // removed and added again, so wait a moment before acting on a copy that's gone.
   void RioGamesChanged();
 
 private:

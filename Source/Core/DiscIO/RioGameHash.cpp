@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "Common/CommonTypes.h"
@@ -54,6 +55,11 @@ static void AddFiles(const FileInfo& directory, std::vector<FileToHash>* files)
       files->push_back({file_info.GetOffset(), file_info.GetSize(), is_code});
     }
   }
+}
+
+bool IsMarioSuperstarBaseball(std::string_view game_id)
+{
+  return game_id == "GYQE01";
 }
 
 bool RioGameHash::IsVanilla() const

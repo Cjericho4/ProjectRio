@@ -9,6 +9,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -26,15 +27,6 @@ namespace
 using UICommon::RioGameHashCache;
 using State = RioGameHashCache::State;
 using Status = DiscIO::RioGameHash::Status;
-
-DiscIO::RioGameHash OriginalHash()
-{
-  DiscIO::RioGameHash hash;
-  hash.status = Status::Complete;
-  hash.game_hash = {0x71, 0x44, 0x5b, 0x8b, 0x88, 0x35, 0xf9, 0x26, 0x9d, 0x63,
-                    0x55, 0x89, 0x22, 0xf7, 0x45, 0xb8, 0x46, 0x63, 0xde, 0x77};
-  return hash;
-}
 
 class RioGameHashCacheTest : public testing::Test
 {
@@ -73,11 +65,12 @@ protected:
           std::string contents;
           if (m_unreadable || !File::ReadFileToString(path, contents))
             return DiscIO::RioGameHash{Status::Unreadable};
-          DiscIO::RioGameHash hash = OriginalHash();
+          DiscIO::RioGameHash hash = OriginalRioGameHash();
           if (contents != "original")
             hash.game_hash = {};
           return hash;
-        });
+        },
+        m_retry_delay);
   }
 
   static void Write(const std::string& path, std::string_view contents)
@@ -111,6 +104,7 @@ protected:
   std::atomic<bool> m_block = false;
   std::atomic<bool> m_unreadable = false;
   std::function<void()> m_during_hash;
+  std::chrono::milliseconds m_retry_delay = std::chrono::hours(1);
   std::unique_ptr<RioGameHashCache> m_cache;
 };
 }  // namespace
@@ -162,15 +156,42 @@ TEST_F(RioGameHashCacheTest, FileThatChangesDuringTheHashIsHashedAgain)
   EXPECT_EQ(m_hashes, 2);
 }
 
-TEST_F(RioGameHashCacheTest, UnreadableIsModifiedButNotSaved)
+TEST_F(RioGameHashCacheTest, UnreadableIsNotSaved)
 {
   m_unreadable = true;
   Open();
-  EXPECT_EQ(Check(m_game), State::Modified);
-  EXPECT_EQ(Check(m_directory + "/missing.iso"), State::Modified);
+  EXPECT_EQ(Check(m_game), State::Unreadable);
+  EXPECT_EQ(Check(m_directory + "/missing.iso"), State::Unreadable);
 
   m_unreadable = false;
   EXPECT_EQ(Check(m_game), State::Original);
+}
+
+TEST_F(RioGameHashCacheTest, UnreadableIsTriedAgain)
+{
+  m_retry_delay = std::chrono::milliseconds(20);
+  m_unreadable = true;
+  Open();
+  EXPECT_EQ(Check(m_game), State::Unreadable);
+  ASSERT_TRUE(WaitFor([&] { return m_hashes >= 2; }));
+  EXPECT_EQ(m_cache->GetState(m_game), State::Unreadable);
+  // Only changes are reported
+  EXPECT_EQ(m_results, 1);
+
+  m_unreadable = false;
+  EXPECT_TRUE(WaitFor([&] { return m_cache->GetState(m_game) == State::Original; }));
+  EXPECT_TRUE(WaitFor([&] { return m_results == 2; }));
+}
+
+TEST_F(RioGameHashCacheTest, DamagedCopyIsNotReadForever)
+{
+  m_retry_delay = std::chrono::milliseconds(1);
+  m_unreadable = true;
+  Open();
+  EXPECT_EQ(Check(m_game), State::Unreadable);
+  ASSERT_TRUE(WaitFor([&] { return m_hashes == 6; }));
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  EXPECT_EQ(m_hashes, 6);
 }
 
 TEST_F(RioGameHashCacheTest, PauseStopsHashingButNotSavedResults)
@@ -234,18 +255,18 @@ TEST_F(RioGameHashCacheTest, StoreSavesOnlyIfTheFileIsUnchanged)
   m_cache->Store(m_game, stamp, DiscIO::RioGameHash{Status::Cancelled});
   EXPECT_EQ(m_cache->GetState(m_game), State::Unknown);
 
-  m_cache->Store(m_game, stamp, OriginalHash());
+  m_cache->Store(m_game, stamp, OriginalRioGameHash());
   EXPECT_EQ(m_cache->GetState(m_game), State::Original);
   EXPECT_EQ(Check(m_game), State::Original);
   EXPECT_EQ(m_hashes, 0);
 
   ASSERT_TRUE(m_cache->GetSavedHash(m_game).has_value());
-  EXPECT_EQ(m_cache->GetSavedHash(m_game)->game_hash, OriginalHash().game_hash);
+  EXPECT_EQ(m_cache->GetSavedHash(m_game)->game_hash, OriginalRioGameHash().game_hash);
 
   Write(m_game, "modified!");
   EXPECT_FALSE(m_cache->GetSavedHash(m_game).has_value());
   m_cache->Request(m_game);
-  m_cache->Store(m_game, stamp, OriginalHash());
+  m_cache->Store(m_game, stamp, OriginalRioGameHash());
   EXPECT_EQ(Check(m_game), State::Modified);
 }
 
@@ -289,8 +310,8 @@ TEST_F(RioGameHashCacheTest, FolderStampCoversTheWholeGame)
 TEST(CompareRioGameHash, Results)
 {
   using Status = NetPlay::SyncIdentifierComparison;
-  const DiscIO::RioGameHash original = OriginalHash();
-  DiscIO::RioGameHash modified = OriginalHash();
+  const DiscIO::RioGameHash original = OriginalRioGameHash();
+  DiscIO::RioGameHash modified = OriginalRioGameHash();
   modified.game_hash[0] ^= 1;
 
   const auto compare = [&](State state, const std::optional<DiscIO::RioGameHash>& hash) {
@@ -298,8 +319,9 @@ TEST(CompareRioGameHash, Results)
   };
   EXPECT_EQ(compare(State::Original, original), Status::SameGame);
   EXPECT_EQ(compare(State::Modified, modified), Status::DifferentHash);
-  // Can't be read, or a Riivolution mod
+  // A Riivolution mod
   EXPECT_EQ(compare(State::Modified, std::nullopt), Status::DifferentHash);
+  EXPECT_EQ(compare(State::Unreadable, std::nullopt), Status::DifferentGame);
   // Not checked yet, or changed since
   EXPECT_EQ(compare(State::Unknown, original), Status::Unknown);
   EXPECT_EQ(compare(State::Original, std::nullopt), Status::Unknown);
@@ -309,6 +331,41 @@ TEST(CompareRioGameHash, Results)
             Status::SameGame);
   EXPECT_EQ(UICommon::CompareRioGameHash(modified.game_hash, State::Original, original),
             Status::DifferentHash);
+}
+
+TEST(ChooseLobbyCopy, PicksTheRightCopy)
+{
+  using Status = NetPlay::SyncIdentifierComparison;
+  using UICommon::LobbyCopy;
+  constexpr LobbyCopy same{Status::SameGame, State::Original};
+  constexpr LobbyCopy modified{Status::DifferentHash, State::Modified};
+  constexpr LobbyCopy original{Status::DifferentHash, State::Original};
+  constexpr LobbyCopy checking{Status::Unknown, State::Unknown};
+  constexpr LobbyCopy golf{Status::DifferentGame, State::Unknown};
+
+  const auto expect = [](const std::vector<LobbyCopy>& copies, bool allow_different, Status status,
+                         std::optional<size_t> index) {
+    const auto choice = UICommon::ChooseLobbyCopy(copies, allow_different);
+    EXPECT_EQ(choice.status, status);
+    EXPECT_EQ(choice.index, index);
+  };
+
+  for (const bool allow_different : {false, true})
+  {
+    expect({}, allow_different, Status::DifferentGame, std::nullopt);
+    expect({golf}, allow_different, Status::DifferentGame, std::nullopt);
+    // The same copy as the host's always wins
+    expect({modified, checking, golf, same}, allow_different, Status::SameGame, 3);
+  }
+
+  // With a game mode
+  expect({golf, modified}, false, Status::DifferentHash, std::nullopt);
+  expect({modified, checking}, false, Status::Unknown, std::nullopt);
+
+  // Without one, preferably an original copy
+  expect({golf, modified}, true, Status::DifferentHash, 1);
+  expect({modified, original, original}, true, Status::DifferentHash, 1);
+  expect({golf, modified, checking}, true, Status::Unknown, 1);
 }
 
 // Hashes a real file, instead of using the stand-in above

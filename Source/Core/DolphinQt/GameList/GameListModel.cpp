@@ -15,6 +15,8 @@
 
 #include "DiscIO/Enums.h"
 
+#include "DiscIO/RioGameHash.h"
+
 #include "DolphinQt/QtUtils/ImageConverter.h"
 #include "DolphinQt/QtUtils/QueueOnObject.h"
 #include "DolphinQt/Resources.h"
@@ -121,10 +123,13 @@ QVariant GameListModel::data(const QModelIndex& index, int role) const
         }
       }
 
-      if (role == Qt::DisplayRole &&
-          GetRioGameState(game) == UICommon::RioGameHashCache::State::Modified)
+      if (role == Qt::DisplayRole)
       {
-        name.append(tr(" (Modded)"));
+        const auto state = GetRioGameState(game);
+        if (state == UICommon::RioGameHashCache::State::Modified)
+          name.append(tr(" (Modded)"));
+        else if (state == UICommon::RioGameHashCache::State::Unreadable)
+          name.append(tr(" (Can't be read)"));
       }
 
       // For natural sorting, pad all numbers to the same length.
@@ -517,7 +522,7 @@ void GameListModel::PurgeCache()
 
 static bool IsRioBaseball(const UICommon::GameFile& game)
 {
-  return game.GetGameID() == "GYQE01";
+  return DiscIO::IsMarioSuperstarBaseball(game.GetGameID());
 }
 
 UICommon::RioGameHashCache::State
@@ -540,6 +545,9 @@ NetPlay::SyncIdentifier GameListModel::GetSyncIdentifier(const UICommon::GameFil
   {
     if (const auto hash = GetSavedRioGameHash(game.GetFilePath()))
       identifier.rio_game_hash = hash->game_hash;
+    else
+      identifier.rio_game_is_checking =
+          GetRioGameState(game) != UICommon::RioGameHashCache::State::Unreadable;
   }
   return identifier;
 }
@@ -549,16 +557,30 @@ GameListModel::CompareSyncIdentifier(const UICommon::GameFile& game,
                                      const NetPlay::SyncIdentifier& sync_identifier) const
 {
   const auto result = game.CompareSyncIdentifier(sync_identifier);
-  if (!IsRioBaseball(game) || sync_identifier.rio_game_hash == Common::SHA1::Digest{} ||
-      (result != NetPlay::SyncIdentifierComparison::SameGame &&
-       result != NetPlay::SyncIdentifierComparison::DifferentHash))
+  if (!IsRioBaseball(game) || (result != NetPlay::SyncIdentifierComparison::SameGame &&
+                               result != NetPlay::SyncIdentifierComparison::DifferentHash))
   {
     return result;
   }
+  if (sync_identifier.rio_game_is_checking)
+    return NetPlay::SyncIdentifierComparison::Unknown;
+  if (sync_identifier.rio_game_hash == Common::SHA1::Digest{})
+    return result;
 
   return UICommon::CompareRioGameHash(
       sync_identifier.rio_game_hash, GetRioGameState(game),
       game.IsModDescriptor() ? std::nullopt : GetSavedRioGameHash(game.GetFilePath()));
+}
+
+void GameListModel::RecheckRioGameIfChanged(const UICommon::GameFile& game)
+{
+  const auto state = GetRioGameState(game);
+  if ((state == UICommon::RioGameHashCache::State::Original ||
+       state == UICommon::RioGameHashCache::State::Modified) &&
+      !game.IsModDescriptor() && !GetSavedRioGameHash(game.GetFilePath()))
+  {
+    RequestRioGameCheck(game);
+  }
 }
 
 void GameListModel::RequestRioGameCheck(const UICommon::GameFile& game)
@@ -579,8 +601,7 @@ void GameListModel::UpdateRioGameChecksPaused()
                               Core::GetState() != Core::State::Uninitialized);
 }
 
-std::optional<DiscIO::RioGameHash>
-GameListModel::GetSavedRioGameHash(const std::string& path) const
+std::optional<DiscIO::RioGameHash> GameListModel::GetSavedRioGameHash(const std::string& path) const
 {
   return m_rio_game_hashes.GetSavedHash(path);
 }
@@ -612,7 +633,7 @@ UICommon::RioGameHashCache::State GameListModel::GetBestRioGameState() const
     const State state = GetRioGameState(*game);
     if (state == State::Original)
       return state;
-    if (state == State::Unknown)
+    if (state == State::Unknown || (state == State::Unreadable && best == State::Modified))
       best = state;
   }
   return best;

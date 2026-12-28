@@ -48,6 +48,8 @@
 #include "Core/NetPlayServer.h"
 #include "Core/SyncIdentifier.h"
 
+#include "DiscIO/RioGameHash.h"
+
 #include "DolphinQt/NetPlay/ChunkedProgressDialog.h"
 #include "DolphinQt/NetPlay/GameDigestDialog.h"
 #include "DolphinQt/NetPlay/GameListDialog.h"
@@ -725,7 +727,15 @@ bool NetPlayDialog::CheckPlayersHaveGame()
     return list.join(QStringLiteral(", "));
   };
 
-  const bool is_baseball = m_current_game_identifier.game_id == "GYQE01";
+  const bool is_baseball = DiscIO::IsMarioSuperstarBaseball(m_current_game_identifier.game_id);
+  if (m_current_game_identifier.rio_game_is_checking)
+  {
+    ModalMessageBox::critical(
+        this, tr("Error"),
+        tr("Your copy of the game is still being checked. Try again in a moment."));
+    return false;
+  }
+
   const QString different = is_baseball ? names(Status::DifferentHash) : QString{};
   const QString unknown = is_baseball ? names(Status::Unknown) : QString{};
 
@@ -733,7 +743,8 @@ bool NetPlayDialog::CheckPlayersHaveGame()
   {
     if (!names(Status::DifferentGame).isEmpty())
     {
-      ModalMessageBox::critical(this, tr("Error"), tr("Not all players have this game mode."));
+      ModalMessageBox::critical(this, tr("Error"),
+                                tr("Not all players have this game and game mode."));
       return false;
     }
     if (!different.isEmpty())
@@ -764,15 +775,22 @@ bool NetPlayDialog::CheckPlayersHaveGame()
   if (client->DoAllPlayersHaveGame())
     return true;
 
-  const bool only_different_copies =
+  const bool everyone_has_a_copy =
       is_baseball && std::all_of(players.begin(), players.end(), [](const auto* p) {
-        return p->game_status == Status::SameGame || p->game_status == Status::DifferentHash;
+        return p->game_status == Status::SameGame || p->game_status == Status::DifferentHash ||
+               p->game_status == Status::Unknown;
       });
   const QString question =
-      only_different_copies ?
-          tr("These players have a different copy of the game than you, so the game may desync: "
-             "%1\n\nDo you really want to start?")
-              .arg(different) :
+      everyone_has_a_copy ?
+          (unknown.isEmpty() ?
+               tr("These players have a different copy of the game than you, so the game may "
+                  "desync: "
+                  "%1\n\nDo you really want to start?") :
+               tr("These players have a different copy of the game, or one that's still being "
+                  "checked, so the game may desync: %1\n\nDo you really want to start?"))
+              .arg(different.isEmpty() || unknown.isEmpty() ?
+                       QString{different + unknown} :
+                       QStringLiteral("%1, %2").arg(different, unknown)) :
           tr("Not all players have the game. Do you really want to start?");
   return ModalMessageBox::question(this, tr("Warning"), question) != QMessageBox::No;
 }
@@ -780,9 +798,9 @@ bool NetPlayDialog::CheckPlayersHaveGame()
 void NetPlayDialog::SetHostedGame(const std::string& path, const std::string& netplay_name,
                                   const NetPlay::SyncIdentifier& sync_identifier)
 {
-  const bool is_checked = sync_identifier.rio_game_hash != Common::SHA1::Digest{};
-  m_unchecked_hosted_game_path = is_checked ? "" : path;
-  m_unchecked_hosted_game_name = netplay_name;
+  m_hosted_game_path = path;
+  m_hosted_game_name = netplay_name;
+  m_hosted_game_identifier = sync_identifier;
 }
 
 void NetPlayDialog::OnRioGamesChanged()
@@ -794,16 +812,17 @@ void NetPlayDialog::OnRioGamesChanged()
   // If the host's copy hadn't been checked yet when they started hosting, the other players need
   // its hash now. The start button is disabled while a game is starting or running.
   const auto server = Settings::Instance().GetNetPlayServer();
-  if (server && m_start_button->isEnabled() && !m_unchecked_hosted_game_path.empty())
+  if (server && m_start_button->isEnabled() &&
+      m_hosted_game_identifier.rio_game_hash == Common::SHA1::Digest{})
   {
-    if (const auto game = m_game_list_model.FindGame(m_unchecked_hosted_game_path))
+    if (const auto game = m_game_list_model.FindGame(m_hosted_game_path))
     {
       const auto identifier = m_game_list_model.GetSyncIdentifier(*game);
-      if (identifier.rio_game_hash != Common::SHA1::Digest{})
+      if (identifier != m_hosted_game_identifier)
       {
         // This makes every player send their status again
-        server->ChangeGame(identifier, m_unchecked_hosted_game_name);
-        m_unchecked_hosted_game_path.clear();
+        m_hosted_game_identifier = identifier;
+        server->ChangeGame(identifier, m_hosted_game_name);
         return;
       }
     }
@@ -1026,7 +1045,7 @@ void NetPlayDialog::UpdateGUI()
     auto status_info = player_status.count(p->game_status) ?
                            player_status.at(p->game_status) :
                            std::make_pair(QStringLiteral("?"), QStringLiteral("?"));
-    if (m_current_game_identifier.game_id == "GYQE01")
+    if (DiscIO::IsMarioSuperstarBaseball(m_current_game_identifier.game_id))
     {
       if (p->game_status == NetPlay::SyncIdentifierComparison::Unknown)
       {
@@ -1034,12 +1053,15 @@ void NetPlayDialog::UpdateGUI()
       }
       else if (p->game_status == NetPlay::SyncIdentifierComparison::DifferentHash)
       {
-        status_info =
-            client->IsGameModeActive() ?
-                std::make_pair(tr("Modified game"),
-                               tr("Game modes need an original copy of the game")) :
-                std::make_pair(tr("Different copy"),
-                               tr("This copy is different from the host's, so the game may desync"));
+        if (client->IsGameModeActive())
+        {
+          status_info = {tr("Modified game"), tr("Game modes need an original copy of the game")};
+        }
+        else
+        {
+          status_info = {tr("Different copy"),
+                         tr("This copy is different from the host's, so the game may desync")};
+        }
       }
     }
     auto* status_item = new QTableWidgetItem(status_info.first);
@@ -1541,37 +1563,22 @@ NetPlayDialog::FindGameFile(const NetPlay::SyncIdentifier& sync_identifier,
 
   std::optional<std::shared_ptr<const UICommon::GameFile>> game_file =
       RunOnObject(this, [this, &sync_identifier, found] {
-        using Status = NetPlay::SyncIdentifierComparison;
-        using State = UICommon::RioGameHashCache::State;
-
-        bool is_checking = false;
-        std::shared_ptr<const UICommon::GameFile> different_copy;
+        std::vector<UICommon::LobbyCopy> copies;
         for (int i = 0; i < m_game_list_model.rowCount(QModelIndex()); i++)
         {
-          auto file = m_game_list_model.GetGameFile(i);
-          const Status status = m_game_list_model.CompareSyncIdentifier(*file, sync_identifier);
-          *found = std::min(*found, status);
-          if (status == Status::SameGame)
-            return file;
-
-          is_checking |= status == Status::Unknown;
-          if (sync_identifier.game_id == "GYQE01" &&
-              (status == Status::DifferentHash || status == Status::Unknown) &&
-              (!different_copy || m_game_list_model.GetRioGameState(*file) == State::Original))
-          {
-            different_copy = std::move(file);
-          }
+          const auto file = m_game_list_model.GetGameFile(i);
+          copies.push_back({m_game_list_model.CompareSyncIdentifier(*file, sync_identifier),
+                            m_game_list_model.GetRioGameState(*file)});
         }
-
-        // The copy that's being checked might be the right one
-        if (is_checking)
-          *found = Status::Unknown;
 
         // Without a game mode, players can use different copies at their own risk
         const auto client = Settings::Instance().GetNetPlayClient();
-        if (!client || client->IsGameModeActive())
-          different_copy.reset();
-        return different_copy;
+        const bool allow_different_copy = client && !client->IsGameModeActive() &&
+                                          DiscIO::IsMarioSuperstarBaseball(sync_identifier.game_id);
+        const auto choice = UICommon::ChooseLobbyCopy(copies, allow_different_copy);
+        *found = choice.status;
+        return choice.index ? m_game_list_model.GetGameFile(static_cast<int>(*choice.index)) :
+                              nullptr;
       });
   if (game_file)
     return *game_file;

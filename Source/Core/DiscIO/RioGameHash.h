@@ -4,6 +4,7 @@
 #pragma once
 
 #include <functional>
+#include <string_view>
 
 #include "Common/CommonTypes.h"
 #include "Common/Crypto/SHA1.h"
@@ -11,6 +12,9 @@
 namespace DiscIO
 {
 class Volume;
+
+// The only game that Project Rio checks
+bool IsMarioSuperstarBaseball(std::string_view game_id);
 
 // Tells an original copy of Mario Superstar Baseball from a modified one. Only what's in the game
 // counts, not how it's stored, so an ISO, RVZ, NKit image and extracted folder of the same game

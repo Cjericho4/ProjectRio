@@ -15,6 +15,7 @@
 #include "Common/Swap.h"
 
 #include "DiscIO/Blob.h"
+#include "DiscIO/RioGameHash.h"
 
 class MemoryBlobReader final : public DiscIO::BlobReader
 {
@@ -128,3 +129,16 @@ struct FakeDisc
     std::memcpy(data->data() + offset, &swapped, sizeof(swapped));
   }
 };
+
+// The hashes of the original game, so that a made-up disc can stand in for it. This is a separate
+// copy from the one in RioGameHash.cpp, so that the tests notice if that one changes.
+inline DiscIO::RioGameHash OriginalRioGameHash()
+{
+  DiscIO::RioGameHash hash;
+  hash.status = DiscIO::RioGameHash::Status::Complete;
+  hash.game_hash = {0x71, 0x44, 0x5b, 0x8b, 0x88, 0x35, 0xf9, 0x26, 0x9d, 0x63,
+                    0x55, 0x89, 0x22, 0xf7, 0x45, 0xb8, 0x46, 0x63, 0xde, 0x77};
+  hash.code_hash = {0x9e, 0x23, 0x65, 0xa5, 0x4b, 0x77, 0x49, 0x3c, 0x9a, 0x10,
+                    0xa5, 0x90, 0x63, 0xe5, 0x2f, 0x33, 0x2f, 0x1b, 0x4f, 0xe7};
+  return hash;
+}

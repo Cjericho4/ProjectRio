@@ -31,6 +31,8 @@
 #include "Core/Config/NetplaySettings.h"
 #include "Core/NetPlayProto.h"
 
+#include "DiscIO/RioGameHash.h"
+
 #include "DolphinQt/QtUtils/ModalMessageBox.h"
 #include "DolphinQt/QtUtils/NonDefaultQPushButton.h"
 #include "DolphinQt/QtUtils/UTF8CodePointCountValidator.h"
@@ -589,7 +591,10 @@ void NetPlaySetupDialog::CheckGameModesAreAllowed()
 {
   using State = UICommon::RioGameHashCache::State;
 
-  bool allowed = false;
+  // The menu is off while this copy is being checked, but keeps the game mode. accept() makes sure
+  // that it isn't used before then.
+  bool enabled = false;
+  bool keep_game_mode = true;
   QString warning;
 
   const auto it = host_games_map.find(m_host_games->currentIndex());
@@ -597,20 +602,26 @@ void NetPlaySetupDialog::CheckGameModesAreAllowed()
   {
     const UICommon::GameFile& game = it->second;
     const State state = m_game_list_model.GetRioGameState(game);
-    allowed = state == State::Original;
+    const bool is_baseball = DiscIO::IsMarioSuperstarBaseball(game.GetGameID());
+    enabled = state == State::Original || state == State::Unreadable;
+    keep_game_mode = is_baseball && state != State::Modified;
 
-    if (game.GetGameID() != "GYQE01")
+    if (!is_baseball)
       warning = tr("Game modes are only for Mario Superstar Baseball.");
     else if (state == State::Modified)
       warning = tr("Game modes are off because this copy of the game is modified. Choose an "
                    "original copy to use them.");
     else if (state == State::Unknown)
       warning = tr("Checking this copy of the game...");
+    else if (state == State::Unreadable)
+      warning =
+          tr("This copy of the game can't be read, so it can't be used with a game mode. Make "
+             "sure that no other program is using it.");
   }
 
-  if (!allowed)
+  if (!keep_game_mode)
     m_host_game_mode->setCurrentIndex(0);
-  m_host_game_mode->setEnabled(allowed);
+  m_host_game_mode->setEnabled(enabled);
   m_host_game_mode_warning->setText(warning);
   m_host_game_mode_warning->setVisible(!warning.isEmpty());
 }
@@ -666,7 +677,23 @@ void NetPlaySetupDialog::accept()
       return;
     }
 
-    emit Host(host_games_map.at(m_host_games->currentIndex()));
+    const UICommon::GameFile& game = host_games_map.at(m_host_games->currentIndex());
+    if (GetTagSet().has_value())
+    {
+      using State = UICommon::RioGameHashCache::State;
+      const State state = m_game_list_model.GetRioGameState(game);
+      if (state != State::Original)
+      {
+        ModalMessageBox::critical(
+            this, tr("Error"),
+            state == State::Unknown ?
+                tr("This copy of the game is still being checked. Try again in a moment.") :
+                tr("Game modes need an original copy of the game that can be read."));
+        return;
+      }
+    }
+
+    emit Host(game);
   }
 }
 

@@ -4,12 +4,14 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <deque>
 #include <functional>
 #include <map>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <thread>
 
@@ -32,6 +34,8 @@ public:
     Unknown,  // Not checked yet
     Original,
     Modified,
+    // Missing, damaged, or in use by another program. This is tried again a few times.
+    Unreadable,
   };
 
   // What has to stay the same for a saved result to be used
@@ -48,7 +52,8 @@ public:
                                                          const DiscIO::RioGameHashProgress&)>;
 
   RioGameHashCache(std::string cache_path, ResultCallback callback,
-                   HashFunction hash_function = HashGame);
+                   HashFunction hash_function = HashGame,
+                   std::chrono::milliseconds unreadable_retry_delay = std::chrono::seconds(5));
   ~RioGameHashCache();
 
   RioGameHashCache(const RioGameHashCache&) = delete;
@@ -85,14 +90,20 @@ private:
                                       const DiscIO::RioGameHashProgress& progress);
 
   void ThreadLoop();
+  // Waits for something to do. Returns false when it's time to stop.
+  bool WaitForWork(std::unique_lock<std::mutex>& lk);
   // These need m_mutex to be locked
   void Forget(const std::string& path);
+  // Returns whether the state changed
+  bool SetState(const std::string& path, State state);
+  void RetryLater(const std::string& path);
   void Load();
   void Save() const;
 
   const std::string m_cache_path;
   const ResultCallback m_callback;
   const HashFunction m_hash_function;
+  const std::chrono::milliseconds m_unreadable_retry_delay;
 
   mutable std::mutex m_mutex;
   std::condition_variable m_condition;
@@ -103,6 +114,15 @@ private:
   std::map<std::string, SavedHash> m_saved;
   // Results that were checked against the file since the last Request
   std::map<std::string, State> m_states;
+
+  struct Retry
+  {
+    int attempts = 0;
+    // Empty while it's being tried, and when there are no attempts left
+    std::optional<std::chrono::steady_clock::time_point> time;
+  };
+  // Unreadable copies
+  std::map<std::string, Retry> m_retries;
 
   // What the worker is on, or empty
   std::string m_current;
@@ -115,8 +135,27 @@ private:
 };
 
 // Compares a player's copy with the host's, for copies that are otherwise the same game. Unknown
-// means that the copy still has to be checked.
+// means that the copy still has to be checked. One that can't be read is no use, so that's the same
+// as not having the game.
 NetPlay::SyncIdentifierComparison
 CompareRioGameHash(const Common::SHA1::Digest& host_hash, RioGameHashCache::State state,
                    const std::optional<DiscIO::RioGameHash>& saved_hash);
+
+struct LobbyCopy
+{
+  NetPlay::SyncIdentifierComparison comparison;
+  RioGameHashCache::State state;
+};
+
+struct LobbyCopyChoice
+{
+  // What to tell the other players
+  NetPlay::SyncIdentifierComparison status = NetPlay::SyncIdentifierComparison::DifferentGame;
+  // The copy to play with, if there is one
+  std::optional<size_t> index;
+};
+
+// Picks which of a player's games to use in a lobby. Different copies of Mario Superstar Baseball
+// can only be used when they're allowed, which is when there's no game mode.
+LobbyCopyChoice ChooseLobbyCopy(std::span<const LobbyCopy> copies, bool allow_different_copy);
 }  // namespace UICommon

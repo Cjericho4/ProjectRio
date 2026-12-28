@@ -71,6 +71,7 @@
 #include "Core/SyncIdentifier.h"
 #include "Core/System.h"
 #include "DiscIO/Blob.h"
+#include "DiscIO/RioGameHash.h"
 
 #include "InputCommon/ControllerEmu/ControlGroup/Attachments.h"
 #include "InputCommon/GCAdapter.h"
@@ -373,6 +374,7 @@ static void ReceiveSyncIdentifier(sf::Packet& spac, SyncIdentifier& sync_identif
     spac >> x;
   for (u8& x : sync_identifier.rio_game_hash)
     spac >> x;
+  spac >> sync_identifier.rio_game_is_checking;
 }
 
 // called from ---NETPLAY--- thread
@@ -2304,7 +2306,9 @@ bool NetPlayClient::StartGame(const std::string& path)
 
   m_dialog->BootGame(path, std::move(boot_session_data));
 
-  m_dialog->StartingMsg(Core::isTagSetActive(true));
+  // The game doesn't boot if it was stopped or isn't allowed
+  if (Core::GetState() != Core::State::Uninitialized)
+    m_dialog->StartingMsg(Core::isTagSetActive(true));
 
   UpdateDevices();
 
@@ -3113,8 +3117,8 @@ void NetPlayClient::SendGameStatus()
     return;
 
   // Tell this player, because only the host sees why the game can't start
-  const bool is_different_copy =
-      result == SyncIdentifierComparison::DifferentHash && m_selected_game.game_id == "GYQE01";
+  const bool is_different_copy = result == SyncIdentifierComparison::DifferentHash &&
+                                 DiscIO::IsMarioSuperstarBaseball(m_selected_game.game_id);
   const std::optional<bool> message =
       is_different_copy ? std::optional<bool>(m_game_mode_active.load()) : std::nullopt;
   if (message != m_different_copy_message)
@@ -3280,7 +3284,7 @@ void NetPlayClient::SetWiiSyncData(std::unique_ptr<IOS::HLE::FS::FileSystem> fs,
 
 SyncIdentifier NetPlayClient::GetSDCardIdentifier()
 {
-  return SyncIdentifier{{}, "sd", {}, {}, {}, {}, {}};
+  return SyncIdentifier{{}, "sd", {}, {}, {}, {}, {}, {}};
 }
 
 std::string GetPlayerMappingString(PlayerId pid, const PadMappingArray& pad_map,

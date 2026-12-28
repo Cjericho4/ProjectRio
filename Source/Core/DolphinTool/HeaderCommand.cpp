@@ -110,7 +110,7 @@ int HeaderCommand(const std::vector<std::string>& args)
   // Open the volume
   const std::unique_ptr<DiscIO::Volume> volume = DiscIO::CreateVolume(blob_reader->CopyReader());
 
-  if (options.is_set_by_user("game_hash"))
+  if (options.is_set_by_user("game_hash") && !enable_json)
     return PrintGameHash(volume.get());
 
   if (enable_json)

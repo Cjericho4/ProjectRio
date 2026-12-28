@@ -397,8 +397,8 @@ private:
   bool m_missing_game_mode = false;
   bool m_received_game_mode = false;
   std::atomic<bool> m_game_status_requested = false;
-  // Whether a game mode was on when this player was last told that their copy is different. Empty if
-  // it isn't different.
+  // Whether a game mode was on when this player was last told that their copy is different. Empty
+  // if it isn't different.
   std::optional<bool> m_different_copy_message;
   ConnectionState m_connection_state = ConnectionState::Failure;
 
