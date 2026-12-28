@@ -455,6 +455,14 @@ void RosterManagerDialog::Reload(const std::string& path)
   emit RostersChanged();
 }
 
+void RosterManagerDialog::UpdateSavedRosters()
+{
+  if (HasUnsavedChanges())
+    m_saved = MSBRoster::LoadAll();
+  else
+    Reload(m_roster.path);
+}
+
 void RosterManagerDialog::SelectInList(const std::string& path)
 {
   const QSignalBlocker blocker(m_list);
@@ -715,7 +723,10 @@ void RosterManagerDialog::OnTestGame()
   }
 
   NewMatchDialog dialog(this);
-  if (dialog.exec() == QDialog::Accepted)
+  const bool start = dialog.exec() == QDialog::Accepted;
+  // A lineup can be saved to its roster there
+  UpdateSavedRosters();
+  if (start)
     emit StartMatch(dialog.GetMatch());
 }
 
@@ -829,16 +840,7 @@ void RosterManagerDialog::SetCharacter(int index, std::optional<u8> char_id)
 
 void RosterManagerDialog::SetPosition(int index, std::optional<u8> position)
 {
-  MSBRoster::Player& player = m_roster.players[index];
-  if (position)
-  {
-    // Whoever is there takes this player's old position
-    const auto other =
-        std::ranges::find(m_roster.players, position, &MSBRoster::Player::fielding_position);
-    if (other != m_roster.players.end())
-      other->fielding_position = player.fielding_position;
-  }
-  player.fielding_position = position;
+  MSBRoster::SetPosition(&m_roster, index, position);
   UpdateEditor();
 }
 
@@ -852,15 +854,8 @@ void RosterManagerDialog::SetCaptain(int index, bool captain)
 
 void RosterManagerDialog::MovePlayer(int from, int to)
 {
-  const int count = static_cast<int>(m_roster.players.size());
-  if (from < 0 || to < 0 || from >= count || to >= count || from == to)
+  if (!MSBRoster::MovePlayer(&m_roster, from, to))
     return;
-
-  const auto begin = m_roster.players.begin();
-  if (from < to)
-    std::rotate(begin + from, begin + from + 1, begin + to + 1);
-  else
-    std::rotate(begin + to, begin + from, begin + from + 1);
   UpdateEditor();
   SelectPlayer(to);
 }

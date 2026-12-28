@@ -31,6 +31,11 @@ public:
   // Reads the saved rosters again and sets up the next game with them if Quick Match is on
   void UpdateQuickMatch();
 
+signals:
+  // A Quick Match lineup was saved to its roster's file
+  void RosterSaved();
+  void QuickMatchShown();
+
 private:
   void SetPlayers();
   void CreateLayout();

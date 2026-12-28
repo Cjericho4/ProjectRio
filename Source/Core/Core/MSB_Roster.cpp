@@ -344,6 +344,32 @@ bool HasDuplicateCharacters(const Roster& roster)
   });
 }
 
+void SetPosition(Roster* roster, size_t index, std::optional<u8> position)
+{
+  Player& player = roster->players[index];
+  if (position)
+  {
+    const auto other = std::ranges::find(roster->players, position, &Player::fielding_position);
+    if (other != roster->players.end())
+      other->fielding_position = player.fielding_position;
+  }
+  player.fielding_position = position;
+}
+
+bool MovePlayer(Roster* roster, int from, int to)
+{
+  const int count = static_cast<int>(roster->players.size());
+  if (from < 0 || to < 0 || from >= count || to >= count || from == to)
+    return false;
+
+  const auto begin = roster->players.begin();
+  if (from < to)
+    std::rotate(begin + from, begin + from + 1, begin + to + 1);
+  else
+    std::rotate(begin + to, begin + from, begin + from + 1);
+  return true;
+}
+
 std::string GenerateId()
 {
   std::array<u8, 16> bytes;

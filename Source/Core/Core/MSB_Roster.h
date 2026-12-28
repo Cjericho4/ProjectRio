@@ -98,6 +98,12 @@ std::vector<Problem> GetProblems(const Roster& roster);
 // Some game modes don't allow duplicates, so this is worth pointing out but isn't a problem.
 bool HasDuplicateCharacters(const Roster& roster);
 
+// Moves a player to a position. Whoever is there takes the player's old one.
+void SetPosition(Roster* roster, size_t index, std::optional<u8> position);
+// Moves a player within the batting order, shifting the ones in between. Returns false if either
+// place doesn't exist or they're the same.
+bool MovePlayer(Roster* roster, int from, int to);
+
 std::string GenerateId();
 
 // Reads every roster in the Rosters folder. Files that can't be read are listed in errors and left

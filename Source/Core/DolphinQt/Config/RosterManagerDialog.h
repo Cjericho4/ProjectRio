@@ -31,6 +31,9 @@ class RosterManagerDialog final : public QDialog
 public:
   explicit RosterManagerDialog(QWidget* parent = nullptr);
 
+  // Call when something else saved a roster. Keeps unsaved changes.
+  void UpdateSavedRosters();
+
   // Runs however the window is closed. Stays open if the user cancels.
   void reject() override;
 

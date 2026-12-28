@@ -81,6 +81,7 @@
     <ClCompile Include="Config\GeckoCodeWidget.cpp" />
     <ClCompile Include="Config\Graphics\AdvancedWidget.cpp" />
     <ClCompile Include="Config\RosterDiamondWidget.cpp" />
+    <ClCompile Include="Config\LineupWidget.cpp" />
     <ClCompile Include="Config\NewMatchDialog.cpp" />
     <ClCompile Include="Config\QuickMatchWidget.cpp" />
     <ClCompile Include="Config\RosterManagerDialog.cpp" />
@@ -306,6 +307,7 @@
     <QtMoc Include="Config\GeckoCodeWidget.h" />
     <QtMoc Include="Config\Graphics\AdvancedWidget.h" />
     <QtMoc Include="Config\RosterDiamondWidget.h" />
+    <QtMoc Include="Config\LineupWidget.h" />
     <QtMoc Include="Config\NewMatchDialog.h" />
     <QtMoc Include="Config\QuickMatchWidget.h" />
     <QtMoc Include="Config\RosterManagerDialog.h" />

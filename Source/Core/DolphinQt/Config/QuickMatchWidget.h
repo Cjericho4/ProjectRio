@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <array>
 #include <optional>
 #include <vector>
 
@@ -13,8 +14,10 @@
 
 class QCheckBox;
 class QComboBox;
+class LineupWidget;
 
-// The settings for a match between two saved rosters that starts without the menus.
+// The settings for a match between two saved rosters that starts without the menus. Each lineup can
+// be changed for the match.
 class QuickMatchWidget final : public QWidget
 {
   Q_OBJECT
@@ -30,14 +33,23 @@ public:
   std::optional<MSBQuickMatchGameState> CreateMatch() const;
 
 signals:
-  // The user changed a setting
+  // The user changed a setting or a lineup
   void Changed();
+  // A lineup was saved to its roster's file
+  void RosterSaved();
 
 private:
+  struct Team
+  {
+    QComboBox* roster;
+    LineupWidget* lineup;
+  };
+
+  void UpdateOpponents();
+
   std::vector<MSBRoster::Roster> m_rosters;
 
-  QComboBox* m_player1;
-  QComboBox* m_player2;
+  std::array<Team, 2> m_teams;  // Player 1 and player 2
   QComboBox* m_opponent;
   QComboBox* m_home;
   QComboBox* m_stadium;

@@ -176,15 +176,14 @@ void LocalPlayersWidget::CreateLayout()
   quick_match_layout->addWidget(m_quick_match_status);
   m_quick_match_box->setLayout(quick_match_layout);
 
-  auto* start_layout = new QVBoxLayout;
-  start_layout->addWidget(m_quick_match_box);
-  start_layout->addWidget(m_fast_reset_box, 1);
+  auto* top_layout = new QHBoxLayout;
+  top_layout->addWidget(m_player_box, 1);
+  top_layout->addWidget(m_options_box);
+  top_layout->addWidget(m_fast_reset_box);
 
-  auto* layout = new QHBoxLayout;
-  layout->addWidget(m_player_box, 1);
-  layout->addWidget(m_options_box);
-  layout->addLayout(start_layout);
-  layout->addSpacing(20);
+  auto* layout = new QVBoxLayout;
+  layout->addLayout(top_layout);
+  layout->addWidget(m_quick_match_box);
 
   setLayout(layout);
 }
@@ -569,6 +568,8 @@ void LocalPlayersWidget::OnQuickMatchToggled(bool enabled)
 
   if (enabled)
   {
+    emit QuickMatchShown();
+
     // The game can only start one way
     m_fast_reset_checkbox->setChecked(false);
     UpdateQuickMatch();
@@ -682,6 +683,7 @@ void LocalPlayersWidget::ConnectWidgets()
   connect(m_quick_match_checkbox, &QCheckBox::toggled, this,
           &LocalPlayersWidget::OnQuickMatchToggled);
   connect(m_quick_match, &QuickMatchWidget::Changed, this, &LocalPlayersWidget::ApplyQuickMatch);
+  connect(m_quick_match, &QuickMatchWidget::RosterSaved, this, &LocalPlayersWidget::RosterSaved);
 
   connect(m_night_stadium, &QCheckBox::stateChanged, this, [this]() {
     Gecko::setNightStadiumLocal(m_night_stadium->isChecked());

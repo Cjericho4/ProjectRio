@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -256,6 +257,52 @@ TEST(MSBRoster, NoticesDuplicateCharacters)
   EXPECT_TRUE(MSBRoster::HasDuplicateCharacters(roster));
   // Empty places aren't duplicates of each other
   EXPECT_FALSE(MSBRoster::HasDuplicateCharacters({}));
+}
+
+TEST(MSBRoster, SetPositionSwaps)
+{
+  MSBRoster::Roster roster = CompleteRoster();
+  const std::optional<u8> first = roster.players[0].fielding_position;
+  const std::optional<u8> second = roster.players[1].fielding_position;
+
+  MSBRoster::SetPosition(&roster, 0, second);
+  EXPECT_EQ(roster.players[0].fielding_position, second);
+  EXPECT_EQ(roster.players[1].fielding_position, first);
+  EXPECT_TRUE(MSBRoster::GetProblems(roster).empty());
+
+  // Staying put changes nothing
+  MSBRoster::SetPosition(&roster, 0, second);
+  EXPECT_EQ(roster.players[0].fielding_position, second);
+  EXPECT_TRUE(MSBRoster::GetProblems(roster).empty());
+
+  MSBRoster::SetPosition(&roster, 0, std::nullopt);
+  EXPECT_FALSE(roster.players[0].fielding_position.has_value());
+  EXPECT_EQ(roster.players[1].fielding_position, first);
+}
+
+TEST(MSBRoster, MovePlayerShiftsTheOthers)
+{
+  const auto order = [](const MSBRoster::Roster& roster) {
+    std::vector<int> characters;
+    for (const MSBRoster::Player& player : roster.players)
+      characters.push_back(*player.char_id);
+    return characters;
+  };
+
+  MSBRoster::Roster roster = CompleteRoster();
+  EXPECT_TRUE(MSBRoster::MovePlayer(&roster, 1, 4));
+  EXPECT_EQ(order(roster), (std::vector<int>{0, 2, 3, 4, 1, 5, 6, 7, 8}));
+  // The rest of the player comes along
+  EXPECT_TRUE(roster.players[4].captain);
+  EXPECT_EQ(roster.players[4].fielding_position, 4);
+
+  EXPECT_TRUE(MSBRoster::MovePlayer(&roster, 4, 1));
+  EXPECT_EQ(MSBRoster::ToJson(roster), MSBRoster::ToJson(CompleteRoster()));
+
+  EXPECT_FALSE(MSBRoster::MovePlayer(&roster, 0, -1));
+  EXPECT_FALSE(MSBRoster::MovePlayer(&roster, 8, 9));
+  EXPECT_FALSE(MSBRoster::MovePlayer(&roster, 3, 3));
+  EXPECT_EQ(MSBRoster::ToJson(roster), MSBRoster::ToJson(CompleteRoster()));
 }
 
 TEST(MSBRoster, GameData)

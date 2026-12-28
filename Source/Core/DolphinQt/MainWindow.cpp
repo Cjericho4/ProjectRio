@@ -1288,6 +1288,10 @@ void MainWindow::ShowLocalPlayersWindow()
   {
     m_local_players_window = new LocalPlayersWindow(this);
     InstallHotkeyFilter(m_local_players_window);
+    connect(m_local_players_window, &LocalPlayersWindow::RosterSaved, this, [this] {
+      if (m_roster_dialog)
+        m_roster_dialog->UpdateSavedRosters();
+    });
   }
 
   m_local_players_window->show();
