@@ -30,6 +30,11 @@
 #include "InputCommon/GCPadStatus.h"
 #include "UICommon/NetPlayIndex.h"
 
+namespace Tag
+{
+class TagSet;
+}
+
 namespace NetPlay
 {
 class NetPlayUI;
@@ -72,11 +77,12 @@ public:
 
   void AdjustPadBufferSize(unsigned int size);
   void SetHostInputAuthority(bool enable);
-  void SetTagSet(bool exists, int tagset_id);
+  void SetTagSet(const std::optional<Tag::TagSet>& tagset);
 
   void AdjustNightStadium(bool is_night);
   void AdjustReplays(bool disable);
   void AdjustFastResetFromHUD(bool load_from_hud);
+  bool IsQuickMatchAllowed();
   void SetQuickMatchEnabled(bool enabled);
   void SetQuickMatchSettings(const MSBNewMatch::Settings& settings);
 

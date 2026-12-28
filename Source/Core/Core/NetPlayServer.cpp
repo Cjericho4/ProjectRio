@@ -28,6 +28,7 @@
 #include "Common/MsgHandler.h"
 #include "Common/SFMLHelper.h"
 #include "Common/StringUtil.h"
+#include "Common/TagSet.h"
 #include "Common/UPnP.h"
 #include "Common/Version.h"
 
@@ -793,6 +794,13 @@ void NetPlayServer::AdjustFastResetFromHUD(const bool load_from_hud)
 }
 
 // called from ---GUI--- thread
+bool NetPlayServer::IsQuickMatchAllowed()
+{
+  std::lock_guard lkq(m_crit.quick_match);
+  return m_quick_match.IsAllowed();
+}
+
+// called from ---GUI--- thread
 void NetPlayServer::SetQuickMatchEnabled(const bool enabled)
 {
   std::lock_guard lkq(m_crit.quick_match);
@@ -975,9 +983,14 @@ void NetPlayServer::FinishFastResetHUDSyncIfReady()
   CancelFastResetHUDSync();
 }
 
-void NetPlayServer::SetTagSet(bool exists, int tagset_id)
+void NetPlayServer::SetTagSet(const std::optional<Tag::TagSet>& tagset)
 {
-  m_tagset_id = exists ? std::make_optional(tagset_id) : std::nullopt;
+  m_tagset_id = tagset ? std::make_optional(tagset->id) : std::nullopt;
+  {
+    std::lock_guard lkq(m_crit.quick_match);
+    if (m_quick_match.SetAllowed(Tag::AllowsQuickMatch(tagset)))
+      SendQuickMatch();
+  }
 
   // tell clients about the new value
   int temp_tagset_id = m_tagset_id.has_value() ? m_tagset_id.value() : 0;

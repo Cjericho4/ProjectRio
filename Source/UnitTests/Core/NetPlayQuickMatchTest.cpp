@@ -7,6 +7,7 @@
 
 #include <SFML/Network/Packet.hpp>
 
+#include "Common/TagSet.h"
 #include "Core/NetPlayQuickMatch.h"
 
 using NetPlay::QuickMatch;
@@ -227,6 +228,40 @@ TEST(NetPlayQuickMatch, SurvivesAPacket)
     EXPECT_EQ(MSBRoster::ToJson(*read.GetSide(i).roster),
               MSBRoster::ToJson(*match.GetSide(i).roster));
   }
+}
+
+TEST(NetPlayQuickMatch, NeedsAGameModeThatAllowsIt)
+{
+  Tag::Tag other;
+  other.id = 66;
+  other.name = "Quick Match Allowed";  // Only the ID counts
+  Tag::Tag allowed;
+  allowed.id = 428;
+  EXPECT_TRUE(Tag::AllowsQuickMatch(std::nullopt));
+  EXPECT_FALSE(Tag::AllowsQuickMatch(Tag::TagSet(1, "Mode", {})));
+  EXPECT_FALSE(Tag::AllowsQuickMatch(Tag::TagSet(1, "Mode", {other})));
+  EXPECT_TRUE(Tag::AllowsQuickMatch(Tag::TagSet(1, "Mode", {other, allowed})));
+
+  QuickMatch match;
+  EXPECT_FALSE(match.SetAllowed(false));
+  EXPECT_FALSE(match.SetEnabled(true));
+  EXPECT_FALSE(match.IsEnabled());
+  EXPECT_FALSE(match.GetProblem().empty());
+  EXPECT_FALSE(match.SetAllowed(true));
+  EXPECT_TRUE(match.SetEnabled(true));
+
+  match = MakeReadyMatch();
+  EXPECT_TRUE(match.SetAllowed(false));
+  EXPECT_FALSE(match.IsEnabled());
+  EXPECT_FALSE(AnyReady(match));
+
+  // The match that's starting keeps going, but can't be the next one too
+  match = MakeReadyMatch();
+  match.Lock();
+  EXPECT_FALSE(match.SetAllowed(false));
+  EXPECT_TRUE(match.IsEnabled());
+  EXPECT_TRUE(match.Unlock());
+  EXPECT_NE(match.GetProblem(), "");
 }
 
 TEST(NetPlayQuickMatch, RejectsADamagedPacket)

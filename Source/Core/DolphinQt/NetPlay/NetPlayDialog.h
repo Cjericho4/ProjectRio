@@ -140,6 +140,7 @@ private:
   void UpdateDiscordPresence();
   void UpdateGUI();
   void UpdateQuickMatch();
+  void SetQuickMatchBoxEnabled(bool enabled);
   void GameStatusChanged(bool running);
   void SetOptionsEnabled(bool enabled);
 

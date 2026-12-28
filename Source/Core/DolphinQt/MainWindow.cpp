@@ -1499,6 +1499,13 @@ void MainWindow::StartMatch(const MSBQuickMatchGameState& match)
     return;
   }
 
+  if (!Tag::AllowsQuickMatch(Core::GetActiveTagSet(false)))
+  {
+    ModalMessageBox::warning(this, tr("Test Game"),
+                             tr("The Game Mode in Rio Config doesn't allow Quick Match."));
+    return;
+  }
+
   // The match can only be set up in this version of the game
   const GameListModel& games = m_game_list->GetGameListModel();
   for (int i = 0; i < games.rowCount(QModelIndex()); i++)
@@ -1740,9 +1747,7 @@ bool MainWindow::NetPlayJoin()
   {
     server->SetHostInputAuthority(host_input_authority);
     server->AdjustPadBufferSize(Config::Get(Config::NETPLAY_BUFFER_SIZE));
-    bool tagset_exists = m_netplay_setup_dialog->GetTagSet().has_value();
-    int tagset_id = tagset_exists ? m_netplay_setup_dialog->GetTagSet().value().id : 0;
-    server->SetTagSet(tagset_exists, tagset_id);
+    server->SetTagSet(m_netplay_setup_dialog->GetTagSet());
   }
 
   // A match or Fast Reset set up in Rio Config is only for local games. From here on, only the

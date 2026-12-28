@@ -40,6 +40,8 @@ public:
   static constexpr size_t NUM_SIDES = 2;
   using Players = std::array<Side, NUM_SIDES>;
 
+  // Whether the lobby's Game Mode lets it be enabled
+  bool IsAllowed() const { return m_allowed; }
   bool IsEnabled() const { return m_enabled; }
   // From when the host starts the game until it ends. Nothing can be changed.
   bool IsLocked() const { return m_locked; }
@@ -49,6 +51,7 @@ public:
 
   // Each returns whether anything changed. Any change to the match clears both ready marks and
   // gives it a new revision.
+  bool SetAllowed(bool allowed);
   bool SetEnabled(bool enabled);
   bool SetSettings(const MSBNewMatch::Settings& settings);
   // Only pid, port and player_name are used. A side with a new player loses its roster.
@@ -73,6 +76,7 @@ private:
   void OnChanged();
   bool CanChange(PlayerId sender, u8 side) const;
 
+  bool m_allowed = true;  // Only the server uses this, so it isn't sent
   bool m_enabled = false;
   bool m_locked = false;
   u32 m_revision = 0;

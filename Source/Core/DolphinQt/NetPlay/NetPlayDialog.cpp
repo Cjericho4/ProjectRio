@@ -148,7 +148,6 @@ void NetPlayDialog::CreateMainLayout()
   m_disable_replays = new QCheckBox(tr("Disable Replays"));
   m_fast_reset_from_HUD = new QCheckBox(tr("Fast Reset"));
   m_quick_match = new QCheckBox(tr("Quick Match Set-up"));
-  m_quick_match->setToolTip(tr("Start the match from two saved rosters, without the menus"));
   m_quick_match_widget = new NetPlayQuickMatchWidget;
   m_spectator_toggle = new QCheckBox(tr("Spectator"));
 
@@ -724,6 +723,16 @@ void NetPlayDialog::UpdateQuickMatch()
                                    m_current_game_name == "Mario Superstar Baseball (GYQE01)");
 }
 
+void NetPlayDialog::SetQuickMatchBoxEnabled(bool enabled)
+{
+  const auto server = Settings::Instance().GetNetPlayServer();
+  const bool allowed = !server || server->IsQuickMatchAllowed();
+  m_quick_match->setEnabled(enabled && allowed);
+  m_quick_match->setToolTip(
+      allowed ? tr("Start the match from two saved rosters, without the menus") :
+                tr("This lobby's Game Mode doesn't allow Quick Match"));
+}
+
 void NetPlayDialog::UpdateSavedRosters()
 {
   if (isVisible())
@@ -1236,7 +1245,7 @@ void NetPlayDialog::SetOptionsEnabled(bool enabled)
     m_night_stadium->setEnabled(enabled);
     m_disable_replays->setEnabled(enabled);
     m_fast_reset_from_HUD->setEnabled(enabled);
-    m_quick_match->setEnabled(enabled);
+    SetQuickMatchBoxEnabled(enabled);
     //m_night_stadium_action->setEnabled(enabled);
     //m_disable_music_action->setEnabled(enabled);
     //m_highlight_ball_shadow_action->setEnabled(enabled);
@@ -1299,7 +1308,7 @@ void NetPlayDialog::OnMsgStopGame()
     m_night_stadium->setEnabled(is_hosting);
     m_disable_replays->setEnabled(is_hosting);
     m_fast_reset_from_HUD->setEnabled(is_hosting);
-    m_quick_match->setEnabled(is_hosting);
+    SetQuickMatchBoxEnabled(is_hosting);
     m_fast_reset_from_HUD->setChecked(false);
     m_spectator_toggle->setEnabled(true);
   });

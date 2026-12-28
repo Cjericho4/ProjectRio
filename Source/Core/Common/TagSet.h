@@ -30,6 +30,11 @@ enum ClientCode {
 
 namespace Tag
 {
+    // The "Quick Match Allowed" tag on Rio Web. A Game Mode needs it before its games can start from
+    // saved rosters, because many modes draft or randomize teams. Matched by ID so that renaming the
+    // tag doesn't break this.
+    constexpr int QUICK_MATCH_ALLOWED_TAG_ID = 428;
+
     class Tag
     {
     public:
@@ -87,6 +92,14 @@ namespace Tag
                 ids.push_back(tag.id);
             }
             return ids;
+        }
+
+        bool has_tag(int tag_id) const
+        {
+            for (const Tag& tag : tags) {
+                if (tag.id == tag_id) { return true; }
+            }
+            return false;
         }
 
         std::string tag_names_string()
@@ -192,6 +205,12 @@ namespace Tag
         }
     };
 
+
+    // Without a Game Mode, it's always allowed.
+    static inline bool AllowsQuickMatch(const std::optional<TagSet>& tag_set)
+    {
+        return !tag_set || tag_set->has_tag(QUICK_MATCH_ALLOWED_TAG_ID);
+    }
 
     static std::optional<picojson::value> ParseResponse(const std::vector<u8>& response)
     {

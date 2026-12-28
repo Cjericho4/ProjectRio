@@ -548,6 +548,14 @@ void LocalPlayersWidget::ApplyQuickMatch()
     return;
   }
 
+  if (!Tag::AllowsQuickMatch(Core::GetActiveTagSet(false)))
+  {
+    Gecko::setFastResetFromHUD(false);
+    m_quick_match_status->setText(
+        tr("This Game Mode doesn't allow Quick Match. The game will start from the menus."));
+    return;
+  }
+
   const std::optional<MSBQuickMatchGameState> match = m_quick_match->CreateMatch();
   Gecko::setFastResetFromHUD(match.has_value());
   if (!match)

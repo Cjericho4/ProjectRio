@@ -46,9 +46,15 @@ void QuickMatch::OnChanged()
     side.ready = false;
 }
 
+bool QuickMatch::SetAllowed(bool allowed)
+{
+  m_allowed = allowed;
+  return !allowed && SetEnabled(false);
+}
+
 bool QuickMatch::SetEnabled(bool enabled)
 {
-  if (m_locked || m_enabled == enabled)
+  if (m_locked || m_enabled == enabled || (enabled && !m_allowed))
     return false;
   m_enabled = enabled;
   OnChanged();
@@ -121,6 +127,8 @@ bool QuickMatch::SetReady(PlayerId sender, u8 side, u32 revision, bool ready)
 
 std::string QuickMatch::GetProblem() const
 {
+  if (!m_allowed)
+    return "This Game Mode doesn't allow Quick Match.";
   if (m_sides[0].pid == 0)
     return "Quick Match needs a player on port 1.";
   if (m_sides[1].pid == 0)
