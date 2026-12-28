@@ -8,11 +8,15 @@
 #include <QPixmap>
 #include <QRegularExpression>
 
+#include "Common/FileUtil.h"
+
 #include "Core/Config/MainSettings.h"
+#include "Core/Core.h"
 
 #include "DiscIO/Enums.h"
 
 #include "DolphinQt/QtUtils/ImageConverter.h"
+#include "DolphinQt/QtUtils/QueueOnObject.h"
 #include "DolphinQt/Resources.h"
 #include "DolphinQt/Settings.h"
 
@@ -21,8 +25,16 @@
 
 const QSize GAMECUBE_BANNER_SIZE(96, 32);
 
-GameListModel::GameListModel(QObject* parent) : QAbstractTableModel(parent)
+GameListModel::GameListModel(QObject* parent)
+    : QAbstractTableModel(parent),
+      m_rio_game_hashes(File::GetUserPath(D_CACHE_IDX) + "riogamehash.cache",
+                        [this](const std::string& path) {
+                          QueueOnObject(this, [this, path] { OnRioGameChecked(path); });
+                        })
 {
+  connect(&Settings::Instance(), &Settings::EmulationStateChanged, this,
+          &GameListModel::UpdateRioGameChecksPaused);
+
   connect(&m_tracker, &GameTracker::GameLoaded, this, &GameListModel::AddGame);
   connect(&m_tracker, &GameTracker::GameUpdated, this, &GameListModel::UpdateGame);
   connect(&m_tracker, &GameTracker::GameRemoved, this, &GameListModel::RemoveGame);
@@ -101,6 +113,12 @@ QVariant GameListModel::data(const QModelIndex& index, int role) const
         {
           name.append(tr(" (Disc %1)").arg(disc_nr));
         }
+      }
+
+      if (role == Qt::DisplayRole &&
+          GetRioGameState(game) == UICommon::RioGameHashCache::State::Modified)
+      {
+        name.append(tr(" (Modded)"));
       }
 
       // For natural sorting, pad all numbers to the same length.
@@ -345,6 +363,7 @@ void GameListModel::AddGame(const std::shared_ptr<const UICommon::GameFile>& gam
 {
   beginInsertRows(QModelIndex(), m_games.size(), m_games.size());
   m_games.push_back(game);
+  RequestRioGameCheck(*game);
   endInsertRows();
 }
 
@@ -370,6 +389,7 @@ void GameListModel::RemoveGame(const std::string& path)
 
   beginRemoveRows(QModelIndex(), entry, entry);
   m_games.removeAt(entry);
+  m_rio_game_hashes.Remove(path);
   endRemoveRows();
 }
 
@@ -483,5 +503,56 @@ void GameListModel::DeleteTag(const QString& name)
 
 void GameListModel::PurgeCache()
 {
+  m_rio_game_hashes.Clear();
   m_tracker.PurgeCache();
+}
+
+static bool IsRioBaseball(const UICommon::GameFile& game)
+{
+  return game.GetGameID() == "GYQE01";
+}
+
+UICommon::RioGameHashCache::State
+GameListModel::GetRioGameState(const UICommon::GameFile& game) const
+{
+  if (!IsRioBaseball(game))
+    return UICommon::RioGameHashCache::State::Unknown;
+
+  // A Riivolution mod
+  if (game.IsModDescriptor())
+    return UICommon::RioGameHashCache::State::Modified;
+
+  return m_rio_game_hashes.GetState(game.GetFilePath());
+}
+
+void GameListModel::RequestRioGameCheck(const UICommon::GameFile& game)
+{
+  if (IsRioBaseball(game) && !game.IsModDescriptor())
+    m_rio_game_hashes.Request(game.GetFilePath());
+}
+
+void GameListModel::SetRioBootCheckRunning(bool running)
+{
+  m_rio_boot_check_running = running;
+  UpdateRioGameChecksPaused();
+}
+
+void GameListModel::UpdateRioGameChecksPaused()
+{
+  m_rio_game_hashes.SetPaused(m_rio_boot_check_running ||
+                              Core::GetState() != Core::State::Uninitialized);
+}
+
+void GameListModel::StoreRioGameHash(
+    const std::string& path, const std::optional<UICommon::RioGameHashCache::FileStamp>& stamp,
+    const DiscIO::RioGameHash& hash)
+{
+  m_rio_game_hashes.Store(path, stamp, hash);
+}
+
+void GameListModel::OnRioGameChecked(const std::string& path)
+{
+  const int index = FindGameIndex(path);
+  if (index >= 0)
+    emit dataChanged(createIndex(index, 0), createIndex(index, columnCount(QModelIndex()) - 1));
 }

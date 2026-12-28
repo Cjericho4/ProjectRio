@@ -1,0 +1,294 @@
+// Copyright 2026 Project Rio
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#include <atomic>
+#include <chrono>
+#include <filesystem>
+#include <functional>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <thread>
+
+#include <gtest/gtest.h>
+
+#include "Common/FileUtil.h"
+#include "Common/StringUtil.h"
+
+#include "DiscIO/RioGameHash.h"
+
+#include "UICommon/RioGameHashCache.h"
+
+#include "../DiscIO/FakeGameDisc.h"
+
+namespace
+{
+using UICommon::RioGameHashCache;
+using State = RioGameHashCache::State;
+using Status = DiscIO::RioGameHash::Status;
+
+DiscIO::RioGameHash OriginalHash()
+{
+  DiscIO::RioGameHash hash;
+  hash.status = Status::Complete;
+  hash.game_hash = {0x71, 0x44, 0x5b, 0x8b, 0x88, 0x35, 0xf9, 0x26, 0x9d, 0x63,
+                    0x55, 0x89, 0x22, 0xf7, 0x45, 0xb8, 0x46, 0x63, 0xde, 0x77};
+  return hash;
+}
+
+class RioGameHashCacheTest : public testing::Test
+{
+protected:
+  void SetUp() override
+  {
+    m_directory = File::CreateTempDir();
+    ASSERT_FALSE(m_directory.empty());
+    m_cache_path = m_directory + "/cache/riogamehash.cache";
+    m_game = m_directory + "/My Game \xc3\xa9.iso";
+    Write(m_game, "original");
+  }
+
+  void TearDown() override
+  {
+    m_cache.reset();
+    File::DeleteDirRecursively(m_directory);
+  }
+
+  // Files that contain "original" are original
+  void Open()
+  {
+    m_cache.reset();
+    m_cache = std::make_unique<RioGameHashCache>(
+        m_cache_path, [this](const std::string&) { ++m_results; },
+        [this](const std::string& path, const DiscIO::RioGameHashProgress& progress) {
+          ++m_hashes;
+          while (m_block)
+          {
+            if (!progress(0, 1))
+              return DiscIO::RioGameHash{Status::Cancelled};
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+          }
+          if (m_during_hash)
+            m_during_hash();
+          std::string contents;
+          if (m_unreadable || !File::ReadFileToString(path, contents))
+            return DiscIO::RioGameHash{Status::Unreadable};
+          DiscIO::RioGameHash hash = OriginalHash();
+          if (contents != "original")
+            hash.game_hash = {};
+          return hash;
+        });
+  }
+
+  static void Write(const std::string& path, std::string_view contents)
+  {
+    ASSERT_TRUE(File::WriteStringToFile(path, contents));
+  }
+
+  static bool WaitFor(const std::function<bool()>& condition)
+  {
+    for (int i = 0; i < 10000; ++i)
+    {
+      if (condition())
+        return true;
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    return false;
+  }
+
+  State Check(const std::string& path)
+  {
+    m_cache->Request(path);
+    WaitFor([&] { return m_cache->GetState(path) != State::Unknown; });
+    return m_cache->GetState(path);
+  }
+
+  std::string m_directory;
+  std::string m_cache_path;
+  std::string m_game;
+  std::atomic<int> m_hashes = 0;
+  std::atomic<int> m_results = 0;
+  std::atomic<bool> m_block = false;
+  std::atomic<bool> m_unreadable = false;
+  std::function<void()> m_during_hash;
+  std::unique_ptr<RioGameHashCache> m_cache;
+};
+}  // namespace
+
+TEST_F(RioGameHashCacheTest, ResultIsSaved)
+{
+  const std::string modified = m_directory + "/modified.iso";
+  Write(modified, "modified");
+
+  Open();
+  EXPECT_EQ(m_cache->GetState(m_game), State::Unknown);
+  EXPECT_EQ(Check(m_game), State::Original);
+  EXPECT_EQ(Check(modified), State::Modified);
+  EXPECT_EQ(m_hashes, 2);
+
+  Open();
+  EXPECT_EQ(m_cache->GetState(m_game), State::Unknown);
+  EXPECT_EQ(Check(m_game), State::Original);
+  EXPECT_EQ(Check(modified), State::Modified);
+  EXPECT_EQ(m_hashes, 2);
+}
+
+TEST_F(RioGameHashCacheTest, ChangedFileIsHashedAgain)
+{
+  Open();
+  EXPECT_EQ(Check(m_game), State::Original);
+
+  // A different size
+  Write(m_game, "modified!");
+  EXPECT_EQ(Check(m_game), State::Modified);
+  EXPECT_EQ(m_hashes, 2);
+
+  // The same size, with a different time
+  Write(m_game, "original!");
+  std::filesystem::last_write_time(
+      StringToPath(m_game), std::filesystem::file_time_type::clock::now() + std::chrono::hours(1));
+  Check(m_game);
+  EXPECT_EQ(m_hashes, 3);
+}
+
+TEST_F(RioGameHashCacheTest, FileThatChangesDuringTheHashIsHashedAgain)
+{
+  m_during_hash = [this] {
+    if (m_hashes == 1)
+      Write(m_game, "modified!");
+  };
+  Open();
+  EXPECT_EQ(Check(m_game), State::Modified);
+  EXPECT_EQ(m_hashes, 2);
+}
+
+TEST_F(RioGameHashCacheTest, UnreadableIsModifiedButNotSaved)
+{
+  m_unreadable = true;
+  Open();
+  EXPECT_EQ(Check(m_game), State::Modified);
+
+  m_unreadable = false;
+  EXPECT_EQ(Check(m_game), State::Original);
+}
+
+TEST_F(RioGameHashCacheTest, PauseStopsHashingButNotSavedResults)
+{
+  const std::string other = m_directory + "/other.iso";
+  Write(other, "original");
+
+  Open();
+  EXPECT_EQ(Check(other), State::Original);
+
+  m_block = true;
+  m_cache->Request(m_game);
+  ASSERT_TRUE(WaitFor([&] { return m_hashes == 2; }));
+  m_cache->SetPaused(true);
+  EXPECT_EQ(Check(other), State::Original);
+  EXPECT_EQ(m_cache->GetState(m_game), State::Unknown);
+  EXPECT_EQ(m_hashes, 2);
+
+  m_block = false;
+  m_cache->SetPaused(false);
+  EXPECT_TRUE(WaitFor([&] { return m_cache->GetState(m_game) == State::Original; }));
+  EXPECT_EQ(m_hashes, 3);
+}
+
+TEST_F(RioGameHashCacheTest, RemovedAndClearedCopiesGetNoResult)
+{
+  Open();
+  m_block = true;
+  m_cache->Request(m_game);
+  ASSERT_TRUE(WaitFor([&] { return m_hashes == 1; }));
+  m_cache->Remove(m_game);
+  m_block = false;
+
+  const std::string other = m_directory + "/other.iso";
+  Write(other, "original");
+  EXPECT_EQ(Check(other), State::Original);
+  EXPECT_EQ(m_cache->GetState(m_game), State::Unknown);
+
+  m_cache->Clear();
+  EXPECT_FALSE(File::Exists(m_cache_path));
+  EXPECT_EQ(m_cache->GetState(other), State::Unknown);
+  EXPECT_EQ(Check(other), State::Original);
+  EXPECT_EQ(m_hashes, 3);
+}
+
+TEST_F(RioGameHashCacheTest, ClosingStopsTheHash)
+{
+  Open();
+  m_block = true;
+  m_cache->Request(m_game);
+  ASSERT_TRUE(WaitFor([&] { return m_hashes == 1; }));
+  m_cache.reset();
+}
+
+TEST_F(RioGameHashCacheTest, StoreSavesOnlyIfTheFileIsUnchanged)
+{
+  Open();
+  const auto stamp = RioGameHashCache::GetFileStamp(m_game);
+  ASSERT_TRUE(stamp.has_value());
+
+  m_cache->Store(m_game, stamp, DiscIO::RioGameHash{Status::Cancelled});
+  EXPECT_EQ(m_cache->GetState(m_game), State::Unknown);
+
+  m_cache->Store(m_game, stamp, OriginalHash());
+  EXPECT_EQ(m_cache->GetState(m_game), State::Original);
+  EXPECT_EQ(Check(m_game), State::Original);
+  EXPECT_EQ(m_hashes, 0);
+
+  Write(m_game, "modified!");
+  m_cache->Request(m_game);
+  m_cache->Store(m_game, stamp, OriginalHash());
+  EXPECT_EQ(Check(m_game), State::Modified);
+}
+
+TEST_F(RioGameHashCacheTest, DamagedCacheIsIgnored)
+{
+  Open();
+  EXPECT_EQ(Check(m_game), State::Original);
+  m_cache.reset();
+
+  std::string contents;
+  ASSERT_TRUE(File::ReadFileToString(m_cache_path, contents));
+  for (size_t length = 0; length < contents.size() - 1; ++length)
+  {
+    Write(m_cache_path, contents.substr(0, length));
+    m_hashes = 0;
+    Open();
+    EXPECT_EQ(Check(m_game), State::Original);
+    EXPECT_EQ(m_hashes, 1) << length;
+  }
+}
+
+TEST_F(RioGameHashCacheTest, FolderStampCoversTheWholeGame)
+{
+  const std::string dol = m_directory + "/game/sys/main.dol";
+  const std::string file = m_directory + "/game/files/snd/music.adp";
+  ASSERT_TRUE(File::CreateFullPath(dol));
+  ASSERT_TRUE(File::CreateFullPath(file));
+  Write(dol, "dol");
+  Write(file, "music");
+
+  const auto before = RioGameHashCache::GetFileStamp(dol);
+  ASSERT_TRUE(before.has_value());
+  EXPECT_EQ(RioGameHashCache::GetFileStamp(dol), before);
+
+  Write(file, "longer music");
+  EXPECT_NE(RioGameHashCache::GetFileStamp(dol), before);
+
+  EXPECT_FALSE(RioGameHashCache::GetFileStamp(m_directory + "/missing.iso").has_value());
+}
+
+// Hashes a real file, instead of using the stand-in above
+TEST_F(RioGameHashCacheTest, HashesDiscs)
+{
+  const std::vector<u8> disc = FakeDisc{}.Build();
+  Write(m_game, std::string_view(reinterpret_cast<const char*>(disc.data()), disc.size()));
+
+  m_cache = std::make_unique<RioGameHashCache>(m_cache_path, [](const std::string&) {});
+  EXPECT_EQ(Check(m_game), State::Modified);
+  // Only complete hashes are saved
+  EXPECT_TRUE(File::Exists(m_cache_path));
+}

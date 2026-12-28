@@ -78,6 +78,7 @@
     <ClCompile Include="Core\RioGameCheckTest.cpp" />
     <ClCompile Include="Core\PowerPC\DivUtilsTest.cpp" />
     <ClCompile Include="DiscIO\RioGameHashTest.cpp" />
+    <ClCompile Include="UICommon\RioGameHashCacheTest.cpp" />
     <ClCompile Include="VideoCommon\VertexLoaderTest.cpp" />
     <ClCompile Include="StubHost.cpp" />
   </ItemGroup>

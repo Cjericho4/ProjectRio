@@ -1146,6 +1146,13 @@ void MainWindow::StartGame(std::unique_ptr<BootParameters>&& parameters)
 
   // Checking the game runs an event loop, which could change what the parameter refers to
   std::unique_ptr<BootParameters> boot = std::move(parameters);
+
+  // Lasts until the game is booting, unless this is a second game that was started during the check
+  Common::ScopeGuard resume_background_checks([this, is_nested = m_checking_rio_game] {
+    if (!is_nested)
+      m_game_list->GetGameListModel().SetRioBootCheckRunning(false);
+  });
+
   if (boot && !CheckRioGame(boot.get()))
   {
     // The other players are starting the game too, so don't leave them waiting. This is queued
@@ -1188,6 +1195,8 @@ bool MainWindow::CheckRioGame(BootParameters* parameters)
   if (m_checking_rio_game)
     return false;
   m_checking_rio_game = true;
+  GameListModel& game_list_model = m_game_list->GetGameListModel();
+  game_list_model.SetRioBootCheckRunning(true);
   Common::ScopeGuard guard([this] { m_checking_rio_game = false; });
 
   // The other players are starting the game too, so netplay can't be cancelled
@@ -1203,7 +1212,9 @@ bool MainWindow::CheckRioGame(BootParameters* parameters)
   if (is_netplay)
     progress.GetRaw()->setWindowFlag(Qt::WindowCloseButtonHint, false);
 
+  std::optional<UICommon::RioGameHashCache::FileStamp> stamp;
   auto future = std::async(std::launch::async, [&] {
+    stamp = UICommon::RioGameHashCache::GetFileStamp(disc->path);
     const DiscIO::RioGameHash hash =
         DiscIO::CalculateRioGameHash(*disc->volume, [&](u64 bytes_done, u64 bytes_total) {
           progress.SetValue(
@@ -1219,6 +1230,10 @@ bool MainWindow::CheckRioGame(BootParameters* parameters)
   disc->rio_game_hash = future.get();
   if (disc->rio_game_hash->status == DiscIO::RioGameHash::Status::Cancelled)
     return false;
+
+  // With Riivolution patches, the hash isn't only of the file
+  if (parameters->riivolution_patches.empty())
+    game_list_model.StoreRioGameHash(disc->path, stamp, *disc->rio_game_hash);
 
   // The netplay game can be stopped during the check. Booting now would start it as a local game.
   if (is_netplay && !NetPlay::IsNetPlayRunning())

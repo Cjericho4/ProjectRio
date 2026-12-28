@@ -4,6 +4,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <string>
 
 #include <QAbstractTableModel>
@@ -15,6 +16,8 @@
 #include "Core/TitleDatabase.h"
 
 #include "DolphinQt/GameList/GameTracker.h"
+
+#include "UICommon/RioGameHashCache.h"
 
 namespace UICommon
 {
@@ -83,7 +86,20 @@ public:
 
   void PurgeCache();
 
+  // Whether a copy of Mario Superstar Baseball is modified. Unknown for other games, and until the
+  // copy has been checked.
+  UICommon::RioGameHashCache::State GetRioGameState(const UICommon::GameFile& game) const;
+  // Keeps the background checks from slowing down the check when booting
+  void SetRioBootCheckRunning(bool running);
+  void StoreRioGameHash(const std::string& path,
+                        const std::optional<UICommon::RioGameHashCache::FileStamp>& stamp,
+                        const DiscIO::RioGameHash& hash);
+
 private:
+  void RequestRioGameCheck(const UICommon::GameFile& game);
+  void UpdateRioGameChecksPaused();
+  void OnRioGameChecked(const std::string& path);
+
   // Index in m_games, or -1 if it isn't found
   int FindGameIndex(const std::string& path) const;
 
@@ -95,4 +111,8 @@ private:
   Core::TitleDatabase m_title_database;
   QString m_term;
   float m_scale = 1.0;
+
+  bool m_rio_boot_check_running = false;
+  // Last, so that its thread stops before anything else is destroyed
+  UICommon::RioGameHashCache m_rio_game_hashes;
 };
