@@ -29,6 +29,7 @@
 #include "Common/IniFile.h"
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
+#include "Common/TagSet.h"
 
 #include "Core/AchievementManager.h"
 #include "Core/Boot/Boot.h"
@@ -50,11 +51,51 @@
 #include "Core/WiiRoot.h"
 
 #include "DiscIO/Enums.h"
+#include "DiscIO/RioGameHash.h"
+#include "DiscIO/VolumeDisc.h"
 
 #include "VideoCommon/VideoBackendBase.h"
 
 namespace BootManager
 {
+bool CheckRioGameIsAllowed(BootParameters* boot)
+{
+  Core::SetRunningOriginalGame(false);
+
+  auto* disc = std::get_if<BootParameters::Disc>(&boot->parameters);
+  if (!disc || !disc->volume || disc->volume->GetGameID() != "GYQE01")
+    return true;
+
+  if (!disc->rio_game_hash)
+    disc->rio_game_hash = DiscIO::CalculateRioGameHash(*disc->volume);
+
+  // Riivolution patches can change the game's memory as well as its files
+  if (disc->rio_game_hash->IsVanilla() && boot->riivolution_patches.empty())
+  {
+    Core::SetRunningOriginalGame(true);
+    return true;
+  }
+
+  const bool is_netplay = NetPlay::IsNetPlayRunning();
+  if (!Core::GetActiveTagSet(is_netplay).has_value())
+    return true;
+
+  // Critical, because players can turn off panic alerts
+  if (is_netplay)
+  {
+    CriticalAlertFmtT("This copy of Mario Superstar Baseball is modified, so it can't be used with "
+                      "a game mode.\n\nUse an original copy, or ask the host to turn off the game "
+                      "mode.");
+  }
+  else
+  {
+    CriticalAlertFmtT("This copy of Mario Superstar Baseball is modified, so it can't be used with "
+                      "a game mode.\n\nTurn off the game mode in Rio Config, or start an original "
+                      "copy.");
+  }
+  return false;
+}
+
 // Boot the ISO or file
 bool BootCore(std::unique_ptr<BootParameters> boot, const WindowSystemInfo& wsi)
 {
@@ -76,6 +117,9 @@ bool BootCore(std::unique_ptr<BootParameters> boot, const WindowSystemInfo& wsi)
                 "games other than Mario Superstar Baseball.");
     return false;
   }
+
+  if (!CheckRioGameIsAllowed(boot.get()))
+    return false;
 
   // Movie settings
   auto& movie = system.GetMovie();

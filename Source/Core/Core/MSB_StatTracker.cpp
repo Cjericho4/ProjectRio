@@ -1894,9 +1894,11 @@ void StatTracker::clearTagSetId(bool netplay) {
 bool StatTracker::shouldSubmitGame() {
     bool cpuInGame = (m_game_info.getAwayTeamPlayer().GetUserID() == "CPU") || (m_game_info.getHomeTeamPlayer().GetUserID() == "CPU");
     bool tag_set_game = m_game_info.tag_set_id.has_value();
-    std::cout << "Checking game submission. TagSetSelected=" << tag_set_game << " cpuInGame=" << cpuInGame << "\n";
+    // A modified disc doesn't boot with a game mode on, but one can still be picked after booting
+    bool original_game = Core::IsRunningOriginalGame();
+    std::cout << "Checking game submission. TagSetSelected=" << tag_set_game << " cpuInGame=" << cpuInGame << " originalGame=" << original_game << "\n";
 
-    return (!cpuInGame && tag_set_game);
+    return (!cpuInGame && tag_set_game && original_game);
 }
 
 void StatTracker::setNetplaySession(bool netplay_session, std::string opponent_name){

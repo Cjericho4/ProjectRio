@@ -4,6 +4,7 @@
 #include "DiscIO/RioGameHash.h"
 
 #include <algorithm>
+#include <chrono>
 #include <memory>
 #include <optional>
 #include <string>
@@ -11,6 +12,7 @@
 
 #include "Common/CommonTypes.h"
 #include "Common/Crypto/SHA1.h"
+#include "Common/Logging/Log.h"
 
 #include "DiscIO/DiscUtils.h"
 #include "DiscIO/Filesystem.h"
@@ -61,6 +63,7 @@ bool RioGameHash::IsVanilla() const
 
 RioGameHash CalculateRioGameHash(const Volume& volume, const RioGameHashProgress& progress)
 {
+  const auto start = std::chrono::steady_clock::now();
   const Partition partition = volume.GetGamePartition();
 
   const std::optional<u64> dol_offset = GetBootDOLOffset(volume, partition);
@@ -135,6 +138,10 @@ RioGameHash CalculateRioGameHash(const Volume& volume, const RioGameHashProgress
 
   result.game_hash = game_context->Finish();
   result.code_hash = code_context->Finish();
+
+  const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
+  NOTICE_LOG_FMT(DISCIO, "Hashed {} bytes of the game in {:.2f} s. Original copy: {}", bytes_done,
+                 elapsed.count(), result.IsVanilla());
   return result;
 }
 }  // namespace DiscIO

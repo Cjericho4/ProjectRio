@@ -174,6 +174,7 @@ static Common::EventHook s_frame_presented = AfterPresentEvent::Register(
     "Core Frame Presented");
 
 static GameName mGameBeingPlayed = GameName::UnknownGame;
+static std::atomic<bool> s_running_original_game = false;
 const std::map<std::string, GameName> mGameMap = {{"GYQE01", GameName::MarioBaseball},
                                                   {"GFTE01", GameName::ToadstoolTour}};
 
@@ -1792,6 +1793,16 @@ std::optional<std::vector<std::string>> GetTagSetGeckoString()
     return std::nullopt;
 
   return tagset_active.value().gecko_codes_string();
+}
+
+void SetRunningOriginalGame(bool original)
+{
+  s_running_original_game = original;
+}
+
+bool IsRunningOriginalGame()
+{
+  return s_running_original_game;
 }
 
 bool GameSupportsTagSets()

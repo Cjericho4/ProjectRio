@@ -20,6 +20,7 @@
 
 #include <fmt/format.h>
 
+#include <algorithm>
 #include <future>
 #include <optional>
 #include <variant>
@@ -70,6 +71,7 @@
 
 #include "DiscIO/DirectoryBlob.h"
 #include "DiscIO/NANDImporter.h"
+#include "DiscIO/RioGameHash.h"
 #include "DiscIO/RiivolutionPatcher.h"
 
 #include "DolphinQt/AboutDialog.h"
@@ -1142,11 +1144,24 @@ void MainWindow::StartGame(std::unique_ptr<BootParameters>&& parameters)
     return;
   }
 
+  // Checking the game runs an event loop, which could change what the parameter refers to
+  std::unique_ptr<BootParameters> boot = std::move(parameters);
+  if (boot && !CheckRioGame(boot.get()))
+  {
+    // The other players are starting the game too, so don't leave them waiting. This is queued
+    // because NetPlayClient::StartGame is still running.
+    QueueOnObject(this, [] {
+      if (const auto client = Settings::Instance().GetNetPlayClient())
+        client->Stop();
+    });
+    return;
+  }
+
   // We need the render widget before booting.
   ShowRenderWidget();
 
   // Boot up, show an error if it fails to load the game.
-  if (!BootManager::BootCore(std::move(parameters),
+  if (!BootManager::BootCore(std::move(boot),
                              ::GetWindowSystemInfo(m_render_widget->windowHandle())))
   {
     ModalMessageBox::critical(this, tr("Error"), tr("Failed to init core"), QMessageBox::Ok);
@@ -1161,6 +1176,55 @@ void MainWindow::StartGame(std::unique_ptr<BootParameters>&& parameters)
 
   if (Config::Get(Config::MAIN_FULLSCREEN))
     m_fullscreen_requested = true;
+}
+
+bool MainWindow::CheckRioGame(BootParameters* parameters)
+{
+  auto* disc = std::get_if<BootParameters::Disc>(&parameters->parameters);
+  if (!disc || !disc->volume || disc->volume->GetGameID() != "GYQE01")
+    return true;
+
+  // The dialog blocks input, but a game can also be started from outside the window
+  if (m_checking_rio_game)
+    return false;
+  m_checking_rio_game = true;
+  Common::ScopeGuard guard([this] { m_checking_rio_game = false; });
+
+  // The other players are starting the game too, so netplay can't be cancelled
+  const bool is_netplay = parameters->boot_session_data.GetNetplaySettings() != nullptr;
+
+  constexpr int PROGRESS_STEPS = 1000;
+  ParallelProgressDialog progress(
+      tr("Checking that your copy of Mario Superstar Baseball is original..."),
+      is_netplay ? QString{} : tr("Cancel"), 0, PROGRESS_STEPS, this);
+  progress.GetRaw()->setWindowTitle(tr("Checking game"));
+  progress.GetRaw()->setMinimumDuration(0);
+  progress.GetRaw()->setWindowModality(Qt::ApplicationModal);
+  if (is_netplay)
+    progress.GetRaw()->setWindowFlag(Qt::WindowCloseButtonHint, false);
+
+  auto future = std::async(std::launch::async, [&] {
+    const DiscIO::RioGameHash hash =
+        DiscIO::CalculateRioGameHash(*disc->volume, [&](u64 bytes_done, u64 bytes_total) {
+          progress.SetValue(
+              static_cast<int>(bytes_done * PROGRESS_STEPS / std::max<u64>(bytes_total, 1)));
+          return is_netplay || !progress.WasCanceled();
+        });
+    progress.Reset();
+    return hash;
+  });
+  SetQWidgetWindowDecorations(progress.GetRaw());
+  progress.GetRaw()->exec();
+
+  disc->rio_game_hash = future.get();
+  if (disc->rio_game_hash->status == DiscIO::RioGameHash::Status::Cancelled)
+    return false;
+
+  // The netplay game can be stopped during the check. Booting now would start it as a local game.
+  if (is_netplay && !NetPlay::IsNetPlayRunning())
+    return false;
+
+  return BootManager::CheckRioGameIsAllowed(parameters);
 }
 
 void MainWindow::SetFullScreenResolution(bool fullscreen)

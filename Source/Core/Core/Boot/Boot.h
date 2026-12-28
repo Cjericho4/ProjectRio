@@ -16,6 +16,7 @@
 #include "DiscIO/Blob.h"
 #include "DiscIO/Enums.h"
 #include "DiscIO/RiivolutionParser.h"
+#include "DiscIO/RioGameHash.h"
 #include "DiscIO/VolumeDisc.h"
 #include "DiscIO/VolumeWad.h"
 
@@ -109,6 +110,8 @@ struct BootParameters
     std::string path;
     std::unique_ptr<DiscIO::VolumeDisc> volume;
     std::vector<std::string> auto_disc_change_paths;
+    // Set if the disc was already hashed for this boot. Otherwise BootManager hashes it.
+    std::optional<DiscIO::RioGameHash> rio_game_hash = std::nullopt;
   };
 
   struct Executable

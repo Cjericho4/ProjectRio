@@ -282,6 +282,11 @@ bool isNetplay();
 std::optional<std::vector<std::string>> GetTagSetGeckoString();
 bool GameSupportsTagSets();
 
+// Whether the disc that was booted is an unmodified copy of Mario Superstar Baseball. Games are only
+// submitted to Rio Web when it is.
+void SetRunningOriginalGame(bool original);
+bool IsRunningOriginalGame();
+
 static const u32 aRelState = 0x800E877C;
 static const u32 aBattingTeam = 0x80892990;   // team index (0 or 1), swaps each half inning
 static const u32 aFieldingTeam = 0x80892994;  // team index (0 or 1), swaps each half inning
