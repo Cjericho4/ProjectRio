@@ -7,6 +7,7 @@
 #include <optional>
 #include <vector>
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QEvent>
 #include <QHBoxLayout>
@@ -27,6 +28,7 @@ enum Column
   COLUMN_POSITION,
   COLUMN_BATS,
   COLUMN_THROWS,
+  COLUMN_SUPERSTAR,
   NUM_COLUMNS
 };
 
@@ -58,35 +60,54 @@ LineupWidget::LineupWidget(QWidget* parent) : QWidget(parent)
   m_facing->setTextFormat(Qt::PlainText);
 
   m_table = new QTableWidget(static_cast<int>(MSBRoster::PLAYERS_PER_ROSTER), NUM_COLUMNS);
-  m_table->setHorizontalHeaderLabels({tr("Character"), tr("Position"), tr("Bats"), tr("Throws")});
+  m_table->setHorizontalHeaderLabels(
+      {tr("Character"), tr("Pos"), tr("B"), tr("T"), QStringLiteral("\u2605")});
+  m_table->horizontalHeaderItem(COLUMN_POSITION)->setToolTip(tr("Position"));
+  m_table->horizontalHeaderItem(COLUMN_BATS)->setToolTip(tr("Bats"));
+  m_table->horizontalHeaderItem(COLUMN_THROWS)->setToolTip(tr("Throws"));
+  m_table->horizontalHeaderItem(COLUMN_SUPERSTAR)->setToolTip(tr("Superstar"));
   m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
   m_table->setSelectionMode(QAbstractItemView::SingleSelection);
   m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
   m_table->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
   m_table->horizontalHeader()->setSectionsClickable(false);
-  m_table->verticalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
   m_table->verticalHeader()->setSectionsMovable(true);
   m_table->verticalHeader()->setDefaultAlignment(Qt::AlignCenter);
   m_table->verticalHeader()->setToolTip(tr("Drag a number to change the batting order."));
   for (int i = 0; i < m_table->rowCount(); i++)
+  {
+    for (int column = 0; column < NUM_COLUMNS; column++)
+    {
+      auto* item = new QTableWidgetItem;
+      if (column >= COLUMN_BATS)
+        item->setTextAlignment(Qt::AlignCenter);
+      m_table->setItem(i, column, item);
+    }
     CreateRow(i);
+  }
   m_table->resizeRowsToContents();
+  // Rows stay as tall when they aren't editable
+  m_table->verticalHeader()->setDefaultSectionSize(m_table->rowHeight(0));
+  m_table->verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
   m_table->resizeColumnsToContents();
+  // Room for one letter. A button asks for more than it needs.
+  for (const int column : {COLUMN_BATS, COLUMN_THROWS, COLUMN_SUPERSTAR})
+    m_table->setColumnWidth(column, m_table->fontMetrics().horizontalAdvance(QLatin1Char('W')) + 24);
   m_table->horizontalHeader()->setSectionResizeMode(QHeaderView::Fixed);
   m_table->horizontalHeader()->setSectionResizeMode(COLUMN_CHARACTER, QHeaderView::Stretch);
 
-  // Wide enough for the longest character name, with both marks
+  // Wide enough for the longest character name, with the captain mark
   int name_width = 0;
   for (const auto& [id, name] : MSBRoster::GetCharacterNames())
   {
     name_width = std::max(name_width, m_table->fontMetrics().horizontalAdvance(
-                                          QString::fromStdString(name) + tr(" (C)") +
-                                          QStringLiteral(" \u2605")));
+                                          QString::fromStdString(name) + tr(" (C)")));
   }
   constexpr int CELL_PADDING = 12;
   m_table->setMinimumWidth(name_width + CELL_PADDING + m_table->columnWidth(COLUMN_POSITION) +
                            m_table->columnWidth(COLUMN_BATS) +
                            m_table->columnWidth(COLUMN_THROWS) +
+                           m_table->columnWidth(COLUMN_SUPERSTAR) +
                            m_table->verticalHeader()->sizeHint().width() +
                            2 * m_table->frameWidth());
   m_table->setFixedHeight(m_table->verticalHeader()->length() +
@@ -97,7 +118,7 @@ LineupWidget::LineupWidget(QWidget* parent) : QWidget(parent)
   m_down_button = new QPushButton(tr("Move Down"));
   m_reset_button = new QPushButton(tr("Reset"));
   m_reset_button->setToolTip(tr("Go back to the saved roster"));
-  m_save_button = new QPushButton(tr("Save to Roster"));
+  m_save_button = new QPushButton(tr("Save Roster"));
   m_save_button->setToolTip(
       tr("Your changes only affect matches started from here, unless you save them."));
 
@@ -107,6 +128,8 @@ LineupWidget::LineupWidget(QWidget* parent) : QWidget(parent)
     button->setAutoDefault(false);
     buttons->addWidget(button);
   }
+  // The longest text
+  buttons->setStretchFactor(m_save_button, 1);
 
   auto* layout = new QVBoxLayout(this);
   layout->setContentsMargins(0, 0, 0, 0);
@@ -151,18 +174,27 @@ void LineupWidget::CreateRow(int index)
   // Scrolling over the lineup shouldn't change it
   row.position->installEventFilter(this);
 
-  row.bats = new QPushButton(tr("Right"));
-  row.throws = new QPushButton(tr("Right"));
+  row.bats = new QPushButton;
+  row.throws = new QPushButton;
   for (QPushButton* hand : {row.bats, row.throws})
   {
     hand->setAutoDefault(false);
     hand->setToolTip(tr("Click to switch hands"));
+    // The dark style makes buttons wider than these columns, which pushes the letter off center
+    hand->setStyleSheet(QStringLiteral("min-width: 0px;"));
   }
 
-  m_table->setItem(index, COLUMN_CHARACTER, new QTableWidgetItem);
+  row.superstar = new QCheckBox;
+  row.superstar->setToolTip(tr("Start this player as a superstar"));
+  auto* superstar_cell = new QWidget;
+  auto* superstar_layout = new QHBoxLayout(superstar_cell);
+  superstar_layout->setContentsMargins(0, 0, 0, 0);
+  superstar_layout->addWidget(row.superstar, 0, Qt::AlignCenter);
+
   m_table->setCellWidget(index, COLUMN_POSITION, row.position);
   m_table->setCellWidget(index, COLUMN_BATS, row.bats);
   m_table->setCellWidget(index, COLUMN_THROWS, row.throws);
+  m_table->setCellWidget(index, COLUMN_SUPERSTAR, superstar_cell);
 
   connect(row.position, &QComboBox::activated, this, [this, index](int position) {
     MSBRoster::SetPosition(&m_roster, index, static_cast<u8>(position));
@@ -176,6 +208,41 @@ void LineupWidget::CreateRow(int index)
     Flip(m_roster.players[index].fielding_hand);
     OnEdited();
   });
+  connect(row.superstar, &QCheckBox::toggled, this, [this, index](bool superstar) {
+    // Update() sets this too
+    if (m_roster.players[index].superstar == superstar)
+      return;
+    m_roster.players[index].superstar = superstar;
+    OnEdited();
+  });
+}
+
+void LineupWidget::RemoveRow(int index)
+{
+  for (const int column : {COLUMN_POSITION, COLUMN_BATS, COLUMN_THROWS, COLUMN_SUPERSTAR})
+    m_table->removeCellWidget(index, column);
+  m_rows[index] = {};
+}
+
+void LineupWidget::SetEditable(bool editable)
+{
+  if (m_editable == editable)
+    return;
+  m_editable = editable;
+
+  for (int i = 0; i < m_table->rowCount(); i++)
+  {
+    if (editable)
+      CreateRow(i);
+    else
+      RemoveRow(i);
+  }
+  m_table->verticalHeader()->setSectionsMovable(editable);
+  m_table->verticalHeader()->setToolTip(
+      editable ? tr("Drag a number to change the batting order.") : QString{});
+  for (QPushButton* button : {m_up_button, m_down_button, m_reset_button, m_save_button})
+    button->setVisible(editable);
+  Update();
 }
 
 bool LineupWidget::eventFilter(QObject* object, QEvent* event)
@@ -193,6 +260,14 @@ void LineupWidget::SetSavedRoster(const MSBRoster::Roster& roster)
 {
   m_saved = roster;
   m_roster = roster;
+  m_table->setCurrentCell(-1, -1);
+  Update();
+}
+
+void LineupWidget::CopyFrom(const LineupWidget& other)
+{
+  m_saved = other.m_saved;
+  m_roster = other.m_roster;
   m_table->setCurrentCell(-1, -1);
   Update();
 }
@@ -227,6 +302,11 @@ void LineupWidget::SetOpponent(const MSBRoster::Roster& opponent)
                         .arg(CharacterName(*pitcher)));
 }
 
+bool LineupWidget::HasRoster() const
+{
+  return m_roster.players[0].char_id.has_value();
+}
+
 bool LineupWidget::HasChanges() const
 {
   return MSBRoster::ToJson(m_roster) != MSBRoster::ToJson(m_saved);
@@ -234,7 +314,7 @@ bool LineupWidget::HasChanges() const
 
 void LineupWidget::Update()
 {
-  const bool has_roster = !m_roster.path.empty();
+  const bool has_roster = HasRoster();
   const bool has_changes = has_roster && HasChanges();
 
   for (size_t i = 0; i < m_rows.size(); i++)
@@ -245,17 +325,34 @@ void LineupWidget::Update()
     QString name = CharacterName(player);
     if (player.captain)
       name += tr(" (C)");
-    if (player.superstar)
-      name += QStringLiteral(" \u2605");
     m_table->item(static_cast<int>(i), COLUMN_CHARACTER)->setText(name);
 
+    // Text for a lineup that can only be looked at. The controls cover these cells otherwise.
+    const auto set_text = [&](Column column, const QString& text) {
+      m_table->item(static_cast<int>(i), column)->setText(m_editable ? QString{} : text);
+    };
+    const auto hand_name = [&](std::optional<u8> hand) {
+      return !hand ? QString{} : *hand == 1 ? tr("L") : tr("R");
+    };
+    set_text(COLUMN_POSITION, player.fielding_position ?
+                                  QString::fromStdString(MSBRoster::GetPositionNames().at(
+                                      *player.fielding_position)) :
+                                  QString{});
+    set_text(COLUMN_BATS, hand_name(player.batting_hand));
+    set_text(COLUMN_THROWS, hand_name(player.fielding_hand));
+    set_text(COLUMN_SUPERSTAR, player.superstar ? QStringLiteral("\u2605") : QString{});
+    if (!m_editable)
+      continue;
+
     row.position->setCurrentIndex(player.fielding_position ? *player.fielding_position : -1);
-    row.bats->setText(player.batting_hand == 1 ? tr("Left") : tr("Right"));
-    row.throws->setText(player.fielding_hand == 1 ? tr("Left") : tr("Right"));
+    row.bats->setText(hand_name(player.batting_hand));
+    row.throws->setText(hand_name(player.fielding_hand));
+    row.superstar->setChecked(player.superstar);
+    row.superstar->setAccessibleName(tr("%1 is a superstar").arg(CharacterName(player)));
     row.bats->setAccessibleName(tr("%1 bats").arg(CharacterName(player)));
     row.throws->setAccessibleName(tr("%1 throws").arg(CharacterName(player)));
-    row.bats->setAccessibleDescription(row.bats->text());
-    row.throws->setAccessibleDescription(row.throws->text());
+    row.bats->setAccessibleDescription(player.batting_hand == 1 ? tr("Left") : tr("Right"));
+    row.throws->setAccessibleDescription(player.fielding_hand == 1 ? tr("Left") : tr("Right"));
   }
 
   const int current = m_table->currentRow();
@@ -274,7 +371,8 @@ void LineupWidget::OnEdited()
 
 void LineupWidget::MovePlayer(int from, int to)
 {
-  if (!MSBRoster::MovePlayer(&m_roster, from, to))
+  // The header reports a drag late, when this may have changed
+  if (!m_editable || !MSBRoster::MovePlayer(&m_roster, from, to))
     return;
   m_table->selectRow(to);
   OnEdited();

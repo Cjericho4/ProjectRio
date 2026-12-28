@@ -24,6 +24,8 @@ struct Settings
   bool player1_is_home = false;
   bool against_cpu = false;
   u8 player2_port = 2;  // 2-4. Not used against the CPU.
+
+  bool operator==(const Settings&) const = default;
 };
 
 // Returns nullopt if either roster isn't complete (see MSBRoster::GetProblems) or a setting is out

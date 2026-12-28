@@ -25,6 +25,7 @@
 #include "Common/Timer.h"
 #include "Common/TraversalClient.h"
 #include "Core/NetPlayProto.h"
+#include "Core/NetPlayQuickMatch.h"
 #include "Core/SyncIdentifier.h"
 #include "InputCommon/GCPadStatus.h"
 #include "UICommon/NetPlayIndex.h"
@@ -76,6 +77,8 @@ public:
   void AdjustNightStadium(bool is_night);
   void AdjustReplays(bool disable);
   void AdjustFastResetFromHUD(bool load_from_hud);
+  void SetQuickMatchEnabled(bool enabled);
+  void SetQuickMatchSettings(const MSBNewMatch::Settings& settings);
 
   void KickPlayer(PlayerId player);
 
@@ -162,6 +165,11 @@ private:
   void BeginFastResetHUDSync();
   void CancelFastResetHUDSync();
   void FinishFastResetHUDSyncIfReady();
+  void UpdateQuickMatchPlayers();
+  void SendQuickMatch();
+  bool LockQuickMatch();
+  void UnlockQuickMatch();
+  bool PrepareToStartGame();
   std::vector<std::pair<std::string, std::string>> GetInterfaceListInternal() const;
   void ChunkedDataThreadFunc();
   void ChunkedDataSend(sf::Packet&& packet, PlayerId pid, const TargetMode target_mode);
@@ -216,6 +224,8 @@ private:
   std::map<PlayerId, FastResetHUDReport> m_fast_reset_hud_reports;
   std::optional<int> m_tagset_id = std::nullopt;
 
+  QuickMatch m_quick_match;
+
   std::map<PlayerId, Client> m_players;
 
   std::unordered_map<u32, std::vector<std::pair<PlayerId, u64>>> m_timebase_by_frame;
@@ -226,6 +236,7 @@ private:
     std::recursive_mutex game;
     // lock order
     std::recursive_mutex players;
+    std::recursive_mutex quick_match;
     std::recursive_mutex async_queue_write;
     std::recursive_mutex chunked_data_queue_write;
   } m_crit;

@@ -75,6 +75,7 @@
     <ClCompile Include="Core\MSB_HUDStateLoaderTest.cpp" />
     <ClCompile Include="Core\MSB_NewMatchTest.cpp" />
     <ClCompile Include="Core\MSB_RosterTest.cpp" />
+    <ClCompile Include="Core\NetPlayQuickMatchTest.cpp" />
     <ClCompile Include="Core\PageFaultTest.cpp" />
     <ClCompile Include="Core\PowerPC\DivUtilsTest.cpp" />
     <ClCompile Include="VideoCommon\VertexLoaderTest.cpp" />
@@ -110,6 +111,7 @@
   <Import Project="$(ExternalsDir)fmt\exports.props" />
   <Import Project="$(ExternalsDir)mbedtls\exports.props" />
   <Import Project="$(ExternalsDir)picojson\exports.props" />
+  <Import Project="$(ExternalsDir)SFML\exports.props" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>

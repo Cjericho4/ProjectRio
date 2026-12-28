@@ -477,6 +477,8 @@ add_library(core
   NetPlayClient.h
   NetPlayCommon.cpp
   NetPlayCommon.h
+  NetPlayQuickMatch.cpp
+  NetPlayQuickMatch.h
   NetPlayServer.cpp
   NetPlayServer.h
   NetworkCaptureLogger.cpp

@@ -12,9 +12,9 @@
 #include "Core/MSB_GenerateQuickMatchSetupGeckoCode.h"
 #include "Core/MSB_Roster.h"
 
-class QCheckBox;
 class QComboBox;
 class LineupWidget;
+class MatchSettingsWidget;
 
 // The settings for a match between two saved rosters that starts without the menus. Each lineup can
 // be changed for the match.
@@ -50,10 +50,5 @@ private:
   std::vector<MSBRoster::Roster> m_rosters;
 
   std::array<Team, 2> m_teams;  // Player 1 and player 2
-  QComboBox* m_opponent;
-  QComboBox* m_home;
-  QComboBox* m_stadium;
-  QComboBox* m_innings;
-  QCheckBox* m_star_skills;
-  QCheckBox* m_mercy;
+  MatchSettingsWidget* m_settings;
 };

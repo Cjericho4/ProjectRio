@@ -1291,6 +1291,7 @@ void MainWindow::ShowLocalPlayersWindow()
     connect(m_local_players_window, &LocalPlayersWindow::RosterSaved, this, [this] {
       if (m_roster_dialog)
         m_roster_dialog->UpdateSavedRosters();
+      m_netplay_dialog->UpdateSavedRosters();
     });
   }
 
@@ -1480,6 +1481,7 @@ void MainWindow::ShowRosterManager()
     connect(m_roster_dialog, &RosterManagerDialog::RostersChanged, this, [this] {
       if (m_local_players_window)
         m_local_players_window->UpdateQuickMatch();
+      m_netplay_dialog->UpdateSavedRosters();
     });
   }
 
@@ -1671,6 +1673,12 @@ void MainWindow::NetPlayInit()
 
   connect(m_netplay_dialog, &NetPlayDialog::Stop, this, &MainWindow::ForceStop);
   connect(m_netplay_dialog, &NetPlayDialog::rejected, this, &MainWindow::NetPlayQuit);
+  connect(m_netplay_dialog, &NetPlayDialog::RosterSaved, this, [this] {
+    if (m_roster_dialog)
+      m_roster_dialog->UpdateSavedRosters();
+    if (m_local_players_window)
+      m_local_players_window->UpdateQuickMatch();
+  });
   connect(m_netplay_setup_dialog, &NetPlaySetupDialog::Join, this, &MainWindow::NetPlayJoin);
   connect(m_netplay_setup_dialog, &NetPlaySetupDialog::Host, this, &MainWindow::NetPlayHost);
   connect(m_netplay_setup_dialog, &NetPlaySetupDialog::JoinBrowser, this, &MainWindow::NetPlayJoin);

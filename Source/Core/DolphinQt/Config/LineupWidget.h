@@ -10,25 +10,30 @@
 
 #include "Core/MSB_Roster.h"
 
+class QCheckBox;
 class QComboBox;
 class QLabel;
 class QPushButton;
 class QTableWidget;
 
 // One team's lineup for a match, which can be changed without changing the saved roster: batting
-// order, positions and hands.
+// order, positions, hands and superstars.
 class LineupWidget final : public QWidget
 {
   Q_OBJECT
 public:
   explicit LineupWidget(QWidget* parent = nullptr);
 
-  // Starts from a saved roster, dropping any changes. An empty path means there's no roster.
+  // Starts from a roster, dropping any changes. One without characters means there's no roster.
   void SetSavedRoster(const MSBRoster::Roster& roster);
   // The same roster was read again. Keeps the changes unless its characters are different now.
   void UpdateSavedRoster(const MSBRoster::Roster& roster);
   // For the pitcher this team faces
   void SetOpponent(const MSBRoster::Roster& opponent);
+  // Takes the roster and the changes to it
+  void CopyFrom(const LineupWidget& other);
+  // Another player's lineup can only be looked at
+  void SetEditable(bool editable);
 
   // The roster with the changes
   const MSBRoster::Roster& GetRoster() const { return m_roster; }
@@ -50,9 +55,12 @@ private:
     QComboBox* position;
     QPushButton* bats;
     QPushButton* throws;
+    QCheckBox* superstar;
   };
 
   void CreateRow(int index);
+  void RemoveRow(int index);
+  bool HasRoster() const;
   bool HasChanges() const;
   void Update();
   void OnEdited();
@@ -62,6 +70,7 @@ private:
   MSBRoster::Roster m_saved;
   MSBRoster::Roster m_roster;
   bool m_restoring_header = false;
+  bool m_editable = true;
 
   QLabel* m_facing;
   QTableWidget* m_table;

@@ -115,6 +115,8 @@ add_executable(dolphin-emu
   Config/RosterDiamondWidget.h
   Config/LineupWidget.cpp
   Config/LineupWidget.h
+  Config/MatchSettingsWidget.cpp
+  Config/MatchSettingsWidget.h
   Config/NewMatchDialog.cpp
   Config/RosterManagerDialog.cpp
   Config/NewMatchDialog.h
@@ -308,6 +310,8 @@ add_executable(dolphin-emu
   NetPlay/NetPlayDialog.h
   NetPlay/NetPlaySetupDialog.cpp
   NetPlay/NetPlaySetupDialog.h
+  NetPlay/NetPlayQuickMatchWidget.cpp
+  NetPlay/NetPlayQuickMatchWidget.h
   NetPlay/PadMappingDialog.cpp
   NetPlay/PadMappingDialog.h
   NANDRepairDialog.cpp
