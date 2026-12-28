@@ -294,6 +294,43 @@ std::optional<Roster> FromJson(const std::string& json, std::string* error)
   return roster;
 }
 
+std::optional<std::array<GameTeam, 2>> TeamsFromHud(const std::string& json)
+{
+  picojson::value value;
+  const picojson::object* root = MSBSafeJson::ParseObject(json, value);
+  if (!root)
+    return std::nullopt;
+
+  picojson::object fields = *root;
+  std::array<GameTeam, 2> teams;
+  std::string error;
+  for (size_t i = 0; i < teams.size(); i++)
+  {
+    const std::string side = i == 0 ? "Away" : "Home";
+    Roster& roster = teams[i].roster;
+    bool valid =
+        TakeString(&fields, (side + " Player").c_str(), &teams[i].player, &error) &&
+        TakeOptional(&fields, (side + " Logo").c_str(), MAX_LOGO, &roster.logo, &error);
+
+    for (size_t j = 0; valid && j < PLAYERS_PER_ROSTER; j++)
+    {
+      Player& player = roster.players[j];
+      const auto it = fields.find(fmt::format("{} Roster {}", side, j));
+      valid = it != fields.end() && ReadPlayer(it->second, &player, &error) && player.char_id;
+      // The rest is about the game, such as the player's stats
+      player.unknown_fields.clear();
+    }
+
+    if (!valid)
+    {
+      WARN_LOG_FMT(COMMON, "Couldn't read the {} team from the HUD file: {}", side,
+                   error.empty() ? "it's missing a player" : error);
+      return std::nullopt;
+    }
+  }
+  return teams;
+}
+
 std::vector<Problem> GetProblems(const Roster& roster)
 {
   std::vector<Problem> problems;

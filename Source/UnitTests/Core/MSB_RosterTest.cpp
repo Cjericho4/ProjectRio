@@ -52,6 +52,37 @@ std::string WithPlayers(const std::string& players)
   return R"({"Roster Format": 1, "ID": "a", "Name": "A", "Players": )" + players + "}";
 }
 
+// Laid out like StatTracker::getHUDJSON
+std::string Hud(const std::string& home_player_8)
+{
+  std::string json = R"({"GameID": "1a2b", "Away Player": "Alice", "Home Player": "Bob",
+                         "Away Logo": 20, "Home Logo": 23, "Inning": 3)";
+  for (const std::string side : {"Away", "Home"})
+  {
+    for (int i = 0; i < 9; i++)
+    {
+      const std::string label = ", \"" + side + " Roster " + std::to_string(i) + "\": ";
+      if (side == "Home" && i == 8)
+      {
+        if (!home_player_8.empty())
+          json += label + home_player_8;
+        continue;
+      }
+      const int char_id = side == "Away" ? i : i + 20;
+      json += label + R"({"Team": "0", "RosterID": )" + std::to_string(i) +
+              R"(, "CharID": )" + std::to_string(char_id) + R"(, "Superstar": )" +
+              (i == 4 ? "1" : "0") + R"(, "Captain": )" + (i == 1 ? "1" : "0") +
+              R"(, "Fielding Hand": 1, "Batting Hand": 0, "Fielding Position": )" +
+              std::to_string((i + 3) % 9) + R"(, "Offensive Stats": {"Hits": 2}})";
+    }
+  }
+  return json + "}";
+}
+
+constexpr char HUD_PLAYER[] =
+    R"({"CharID": 28, "Superstar": 0, "Captain": 0, "Fielding Hand": 1, "Batting Hand": 0,
+        "Fielding Position": 2})";
+
 void ExpectRejected(const std::string& json)
 {
   std::string error;
@@ -207,6 +238,45 @@ TEST(MSBRoster, ShortPlayerListLeavesTheRestEmpty)
   ASSERT_TRUE(one) << error;
   EXPECT_EQ(one->players.size(), MSBRoster::PLAYERS_PER_ROSTER);
   EXPECT_EQ(one->players[0].char_id, YOSHI);
+}
+
+TEST(MSBRoster, ReadsBothTeamsFromHud)
+{
+  const auto teams = MSBRoster::TeamsFromHud(Hud(HUD_PLAYER));
+  ASSERT_TRUE(teams);
+  EXPECT_EQ((*teams)[0].player, "Alice");
+  EXPECT_EQ((*teams)[1].player, "Bob");
+  EXPECT_EQ((*teams)[0].roster.logo, 20);
+  EXPECT_EQ((*teams)[1].roster.logo, 23);
+
+  for (u8 i = 0; i < MSBRoster::PLAYERS_PER_ROSTER; i++)
+  {
+    EXPECT_EQ((*teams)[1].roster.players[i].char_id, i + 20);
+    const MSBRoster::Player& player = (*teams)[0].roster.players[i];
+    EXPECT_EQ(player.char_id, i);
+    EXPECT_EQ(player.fielding_position, (i + 3) % 9);
+    EXPECT_EQ(player.batting_hand, 0);
+    EXPECT_EQ(player.fielding_hand, 1);
+    EXPECT_EQ(player.superstar, i == 4);
+    EXPECT_EQ(player.captain, i == 1);
+    // The player's stats don't belong in a saved roster
+    EXPECT_TRUE(player.unknown_fields.empty());
+  }
+
+  // Only the name is missing
+  EXPECT_EQ(ProblemTypes((*teams)[0].roster), std::vector{ProblemType::NoName});
+}
+
+TEST(MSBRoster, RejectsBadHuds)
+{
+  EXPECT_FALSE(MSBRoster::TeamsFromHud(""));
+  EXPECT_FALSE(MSBRoster::TeamsFromHud("{}"));  // Written before the first inning
+  EXPECT_FALSE(MSBRoster::TeamsFromHud(Hud(HUD_PLAYER).substr(0, 500)));
+  EXPECT_FALSE(MSBRoster::TeamsFromHud(Hud("")));
+  EXPECT_FALSE(MSBRoster::TeamsFromHud(Hud("5")));
+  EXPECT_FALSE(MSBRoster::TeamsFromHud(Hud("{}")));
+  EXPECT_FALSE(MSBRoster::TeamsFromHud(Hud(R"({"CharID": 54})")));
+  EXPECT_FALSE(MSBRoster::TeamsFromHud(Hud(R"({"CharID": "Mario"})")));
 }
 
 TEST(MSBRoster, ReportsProblems)

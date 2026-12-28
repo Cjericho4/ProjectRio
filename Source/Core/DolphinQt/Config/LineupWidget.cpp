@@ -10,6 +10,8 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QEvent>
+#include <QFont>
+#include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -37,6 +39,18 @@ QString CharacterName(const MSBRoster::Player& player)
   return player.char_id ?
              QString::fromStdString(MSBRoster::GetCharacterNames().at(*player.char_id)) :
              QString{};
+}
+
+// Bold, so that the captain stands out from names that end in a color, like Dry Bones(G)
+QString CaptainText(const QString& name)
+{
+  return LineupWidget::tr("%1 (Captain)").arg(name);
+}
+
+QFont CaptainFont(QFont font)
+{
+  font.setBold(true);
+  return font;
 }
 
 void Flip(std::optional<u8>& hand)
@@ -96,12 +110,15 @@ LineupWidget::LineupWidget(QWidget* parent) : QWidget(parent)
   m_table->horizontalHeader()->setSectionResizeMode(QHeaderView::Fixed);
   m_table->horizontalHeader()->setSectionResizeMode(COLUMN_CHARACTER, QHeaderView::Stretch);
 
-  // Wide enough for the longest character name, with the captain mark
+  // Wide enough for the longest character name, and for any captain
+  const QFontMetrics captain_metrics(CaptainFont(m_table->font()));
   int name_width = 0;
   for (const auto& [id, name] : MSBRoster::GetCharacterNames())
   {
-    name_width = std::max(name_width, m_table->fontMetrics().horizontalAdvance(
-                                          QString::fromStdString(name) + tr(" (C)")));
+    const QString text = QString::fromStdString(name);
+    name_width = std::max(name_width, m_table->fontMetrics().horizontalAdvance(text));
+    if (MSBRoster::CanBeCaptain(id))
+      name_width = std::max(name_width, captain_metrics.horizontalAdvance(CaptainText(text)));
   }
   constexpr int CELL_PADDING = 12;
   m_table->setMinimumWidth(name_width + CELL_PADDING + m_table->columnWidth(COLUMN_POSITION) +
@@ -322,10 +339,9 @@ void LineupWidget::Update()
     const Row& row = m_rows[i];
     const MSBRoster::Player& player = m_roster.players[i];
 
-    QString name = CharacterName(player);
-    if (player.captain)
-      name += tr(" (C)");
-    m_table->item(static_cast<int>(i), COLUMN_CHARACTER)->setText(name);
+    QTableWidgetItem* name = m_table->item(static_cast<int>(i), COLUMN_CHARACTER);
+    name->setText(player.captain ? CaptainText(CharacterName(player)) : CharacterName(player));
+    name->setFont(player.captain ? CaptainFont(m_table->font()) : m_table->font());
 
     // Text for a lineup that can only be looked at. The controls cover these cells otherwise.
     const auto set_text = [&](Column column, const QString& text) {

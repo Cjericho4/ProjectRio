@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <map>
 #include <optional>
@@ -89,9 +90,20 @@ struct LoadResult
   std::vector<LoadError> errors;
 };
 
+// A team from a game that was played
+struct GameTeam
+{
+  std::string player;  // The username of whoever played as this team
+  Roster roster;       // Has no name
+};
+
 std::string ToJson(const Roster& roster);
 // On failure, returns nullopt and explains why in error.
 std::optional<Roster> FromJson(const std::string& json, std::string* error);
+
+// Reads the away and home teams from the contents of hud.json. Fielding positions are the ones the
+// players had when it was written. Returns nullopt if it has no game or can't be read.
+std::optional<std::array<GameTeam, 2>> TeamsFromHud(const std::string& json);
 
 // Everything that keeps a roster from being played. Empty when it's complete.
 std::vector<Problem> GetProblems(const Roster& roster);

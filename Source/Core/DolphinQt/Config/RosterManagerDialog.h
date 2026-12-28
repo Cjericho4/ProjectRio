@@ -16,6 +16,7 @@ class QComboBox;
 class QLabel;
 class QLineEdit;
 class QListWidget;
+class QMenu;
 class QPushButton;
 class QRadioButton;
 class QTableWidget;
@@ -23,8 +24,8 @@ class RosterDiamondWidget;
 
 // Creates, edits and deletes saved Mario Superstar Baseball rosters (see Core/MSB_Roster.h).
 //
-// The list always matches the Rosters folder: New and Duplicate save right away. m_roster is the
-// one being edited, and only reaches its file through Save.
+// The list always matches the Rosters folder: a new roster is saved right away. m_roster is
+// the one being edited, and only reaches its file through Save.
 class RosterManagerDialog final : public QDialog
 {
   Q_OBJECT
@@ -87,6 +88,8 @@ private:
   void OnRefresh();
   void OnTestGame();
   void OnNew();
+  void UpdateLastGameMenu();
+  void OnNewFromLastGame(const MSBRoster::GameTeam& team, const QString& name);
   void OnDuplicate();
   void OnDelete();
   bool OnSave();
@@ -113,6 +116,8 @@ private:
   QPushButton* m_new_button;
   QPushButton* m_duplicate_button;
   QPushButton* m_delete_button;
+  QPushButton* m_last_game_button;
+  QMenu* m_last_game_menu;
   QPushButton* m_open_folder_button;
   QPushButton* m_refresh_button;
   QPushButton* m_test_game_button;

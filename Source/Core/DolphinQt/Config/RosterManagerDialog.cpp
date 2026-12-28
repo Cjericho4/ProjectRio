@@ -18,6 +18,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMenu>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QShowEvent>
@@ -130,6 +131,11 @@ QWidget* RosterManagerDialog::CreateListPane()
   m_new_button = new QPushButton(tr("New"));
   m_duplicate_button = new QPushButton(tr("Duplicate"));
   m_delete_button = new QPushButton(tr("Delete"));
+  m_last_game_button = new QPushButton(tr("New From Last Game"));
+  m_last_game_button->setToolTip(
+      tr("Make a roster from either team in the last game played on this computer."));
+  m_last_game_menu = new QMenu(this);
+  m_last_game_button->setMenu(m_last_game_menu);
   m_open_folder_button = new QPushButton(tr("Open Rosters Folder"));
   m_refresh_button = new QPushButton(tr("Refresh"));
   m_test_game_button = new QPushButton(tr("Test Game..."));
@@ -153,6 +159,7 @@ QWidget* RosterManagerDialog::CreateListPane()
   layout->addWidget(m_list, 1);
   layout->addWidget(m_load_errors);
   layout->addLayout(buttons);
+  layout->addWidget(m_last_game_button);
   layout->addLayout(folder_buttons);
   layout->addWidget(m_test_game_button);
   return pane;
@@ -230,8 +237,9 @@ QWidget* RosterManagerDialog::CreateEditorPane()
   m_save_button = new QPushButton(tr("Save"));
   // Enter is for picking a character, so it shouldn't press a button too
   for (QPushButton* button :
-       {m_new_button, m_duplicate_button, m_delete_button, m_open_folder_button, m_refresh_button,
-        m_test_game_button, m_up_button, m_down_button, m_revert_button, m_save_button})
+       {m_new_button, m_duplicate_button, m_delete_button, m_last_game_button, m_open_folder_button,
+        m_refresh_button, m_test_game_button, m_up_button, m_down_button, m_revert_button,
+        m_save_button})
   {
     button->setAutoDefault(false);
   }
@@ -307,6 +315,7 @@ void RosterManagerDialog::ConnectWidgets()
   connect(m_new_button, &QPushButton::clicked, this, &RosterManagerDialog::OnNew);
   connect(m_duplicate_button, &QPushButton::clicked, this, &RosterManagerDialog::OnDuplicate);
   connect(m_delete_button, &QPushButton::clicked, this, &RosterManagerDialog::OnDelete);
+  connect(m_last_game_menu, &QMenu::aboutToShow, this, &RosterManagerDialog::UpdateLastGameMenu);
   connect(m_open_folder_button, &QPushButton::clicked, this, &RosterManagerDialog::OnOpenFolder);
   connect(m_refresh_button, &QPushButton::clicked, this, &RosterManagerDialog::OnRefresh);
   connect(m_test_game_button, &QPushButton::clicked, this, &RosterManagerDialog::OnTestGame);
@@ -736,6 +745,50 @@ void RosterManagerDialog::OnNew()
     return;
   MSBRoster::Roster roster;
   roster.name = MakeUniqueName(tr("New roster")).toStdString();
+  SaveNew(std::move(roster));
+}
+
+void RosterManagerDialog::UpdateLastGameMenu()
+{
+  m_last_game_menu->clear();
+
+  std::string json;
+  std::optional<std::array<MSBRoster::GameTeam, 2>> teams;
+  if (File::ReadFileToString(File::GetUserPath(D_HUDFILES_IDX) + "hud.json", json))
+    teams = MSBRoster::TeamsFromHud(json);
+  if (!teams)
+  {
+    m_last_game_menu->addAction(tr("No game found"))->setEnabled(false);
+    return;
+  }
+
+  for (size_t i = 0; i < teams->size(); i++)
+  {
+    const MSBRoster::GameTeam& team = (*teams)[i];
+    const QString side = i == 0 ? tr("Away") : tr("Home");
+    const QString player = QString::fromStdString(team.player).trimmed();
+    const QString name = player.isEmpty() ? tr("%1 team").arg(side) : tr("%1's team").arg(player);
+
+    QString label = QStringLiteral("%1: %2").arg(side, player.isEmpty() ? tr("(No name)") : player);
+    const auto captain = std::ranges::find(team.roster.players, true, &MSBRoster::Player::captain);
+    if (captain != team.roster.players.end())
+    {
+      label += QStringLiteral(" (%1)").arg(
+          QString::fromStdString(MSBRoster::GetCharacterNames().at(*captain->char_id)));
+    }
+    // A single & would mark a shortcut key
+    label.replace(QLatin1Char('&'), QStringLiteral("&&"));
+    connect(m_last_game_menu->addAction(label), &QAction::triggered, this,
+            [this, team, name] { OnNewFromLastGame(team, name); });
+  }
+}
+
+void RosterManagerDialog::OnNewFromLastGame(const MSBRoster::GameTeam& team, const QString& name)
+{
+  if (!ConfirmLeave())
+    return;
+  MSBRoster::Roster roster = team.roster;
+  roster.name = MakeUniqueName(name.left(MAX_NAME_LENGTH)).toStdString();
   SaveNew(std::move(roster));
 }
 
