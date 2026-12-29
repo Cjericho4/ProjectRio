@@ -1,2 +1,3 @@
 add_dolphin_test(CustomAssetLoaderTest CustomAssetLoaderTest.cpp)
+add_dolphin_test(HiresTexturesTest HiresTexturesTest.cpp)
 add_dolphin_test(VertexLoaderTest VertexLoaderTest.cpp)
