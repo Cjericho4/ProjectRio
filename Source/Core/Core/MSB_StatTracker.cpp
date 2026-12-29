@@ -570,6 +570,10 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                     std::cout << "Logging Final Result\n" << "Pickoff over\n\n";
                 }
                 else if ((game_control_state == GAME_CONTROL_STATE::MVP_END_GAME_SCREEN) || (PowerPC::MMU::HostRead_U8(guard, aEndOfGameFlag) == 1)){
+                    //There is no next batter to count this one. The final play may not have ended the at bat
+                    if (m_game_info.getCurrentEvent().completedAtBat()) {
+                        m_fielder_tracker[!m_game_info.getCurrentEvent().half_inning].incrementBattersForPosition();
+                    }
                     //Increment event count
                     m_event_state = EVENT_STATE::GAME_OVER;
                     std::cout << "Logging Final Result\n" << "Game Over\n\n";
