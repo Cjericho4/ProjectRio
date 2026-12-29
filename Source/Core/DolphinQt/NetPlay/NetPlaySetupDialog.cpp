@@ -600,7 +600,8 @@ void NetPlaySetupDialog::accept()
   }
   else
   {
-    if (m_host_games->count() == 0)
+    // Nothing is selected if the game that was hosted last isn't in the list, or on the first start.
+    if (m_host_games->currentIndex() < 0)
     {
       ModalMessageBox::critical(this, tr("Error"), tr("You must select a game to host!"));
       return;
