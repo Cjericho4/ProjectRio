@@ -17,7 +17,7 @@ namespace MSBNewMatch
 struct Settings
 {
   // The stadium select screen's order, not the game's stadium IDs. Toy Field isn't supported.
-  u8 stadium = 0;  // 0=Mario 1=Bowser 2=Wario 3=Yoshi 4=Peach 5=DK
+  u8 stadium = 0;  // 0=Mario 1=Peach 2=Wario 3=Yoshi 4=DK 5=Bowser
   u8 innings = 9;
   bool star_skills = true;
   bool mercy = true;

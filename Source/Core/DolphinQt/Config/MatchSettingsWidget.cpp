@@ -31,8 +31,8 @@ MatchSettingsWidget::MatchSettingsWidget(bool choose_opponent, QWidget* parent) 
 
   // The order of MSBNewMatch::Settings::stadium
   m_stadium = new QComboBox;
-  m_stadium->addItems({tr("Mario Stadium"), tr("Bowser's Castle"), tr("Wario's Palace"),
-                       tr("Yoshi's Park"), tr("Peach's Garden"), tr("DK's Jungle")});
+  m_stadium->addItems({tr("Mario Stadium"), tr("Peach's Garden"), tr("Wario's Palace"),
+                       tr("Yoshi's Park"), tr("DK's Jungle"), tr("Bowser's Castle")});
 
   m_innings = new QComboBox;
   for (const int innings : {1, 3, 5, 7, 9})

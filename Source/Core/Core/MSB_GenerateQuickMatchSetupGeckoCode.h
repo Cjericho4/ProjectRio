@@ -44,7 +44,9 @@ struct MSBQuickMatchGameState
     std::optional<uint8_t> superstarP1ByPosition[9];
     std::optional<uint8_t> superstarP2ByPosition[9];
 
-    std::optional<uint8_t> stadium; // this is the cursor position. Diff from in-game enums, which are: 0=Mario, 1=Bowser, 2=Wario, 3=Yoshi, 4=Peach, 5=DK
+    // The cursor position on the stadium select screen: 0=Mario, 1=Peach, 2=Wario, 3=Yoshi, 4=DK,
+    // 5=Bowser. Not the stadium ID: 0=Mario, 1=Bowser, 2=Wario, 3=Yoshi, 4=Peach, 5=DK.
+    std::optional<uint8_t> stadium;
 
     std::optional<uint8_t> firstBatter; // 0=P1, 1=P2
     std::optional<uint8_t> starSkills; // 0=off, 1=on
