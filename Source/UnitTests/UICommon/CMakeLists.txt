@@ -1,1 +1,2 @@
 add_dolphin_test(RioGameHashCacheTest RioGameHashCacheTest.cpp)
+add_dolphin_test(NetPlayNameTest NetPlayNameTest.cpp)

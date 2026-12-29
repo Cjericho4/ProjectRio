@@ -576,6 +576,18 @@ std::string GameFile::GetNetPlayName(const Core::TitleDatabase& title_database) 
   return name + " (" + ss.str() + ")";
 }
 
+std::string_view GetGameIDFromNetPlayName(std::string_view netplay_name)
+{
+  // "Name (GYQE01)" or "Name (GYQE01, Revision 1)". The name can have parentheses of its own.
+  if (!netplay_name.ends_with(')'))
+    return {};
+  const size_t start = netplay_name.rfind(" (");
+  if (start == std::string_view::npos)
+    return {};
+  const std::string_view info = netplay_name.substr(start + 2);
+  return info.substr(0, info.find_first_of(",)"));
+}
+
 static Common::SHA1::Digest GetHash(u32 value)
 {
   auto data = Common::BitCastToArray<u8>(value);
