@@ -262,6 +262,11 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                             std::cout << " Initializing fielders for team: " << std::to_string(away_home) << "\n";
                             m_fielder_tracker[away_home].initTracker(guard, away_home);
                         }
+                        else {
+                            // Match the pitcher that logEventState just read. A swap in the pause menu
+                            // comes back here, before the HUD is written.
+                            m_fielder_tracker[away_home].readPositions(guard);
+                        }
                     }
 
                     m_event_state = EVENT_STATE::WAITING_FOR_EVENT;
