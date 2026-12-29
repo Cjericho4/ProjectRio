@@ -1350,6 +1350,11 @@ void MainWindow::HideRenderWidget(bool reinit, bool is_exit)
     disconnect(m_render_widget, &RenderWidget::Closed, this, &MainWindow::ForceStop);
 
     m_render_widget->removeEventFilter(this);
+
+    // Emulation can end while the render widget still shows a message box, for example the stop
+    // confirmation when the other NetPlay player leaves. We are then running in the box's event
+    // loop, which would delete the widget and the box with it.
+    ModalMessageBox::DismissAll(m_render_widget);
     m_render_widget->deleteLater();
 
     m_render_widget = new RenderWidget;
