@@ -84,6 +84,7 @@
     <ClCompile Include="UICommon\RioGameHashCacheTest.cpp" />
     <ClCompile Include="VideoCommon\CustomAssetLoaderTest.cpp" />
     <ClCompile Include="VideoCommon\HiresTexturesTest.cpp" />
+    <ClCompile Include="VideoCommon\DirectFilesystemAssetLibraryTest.cpp" />
     <ClCompile Include="VideoCommon\VertexLoaderTest.cpp" />
     <ClCompile Include="StubHost.cpp" />
   </ItemGroup>
