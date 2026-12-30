@@ -15,6 +15,21 @@ namespace
 // A roster is about 1 KB
 constexpr size_t MAX_ROSTER_SIZE = 16 * 1024;
 
+// Only what the match uses gets sent, plus who the players are. Nothing uses that yet, but it's
+// agreed on, so clients that do will get it from the others.
+void DropUnknownFields(MSBRoster::Roster* roster)
+{
+  roster->unknown_fields.clear();
+  for (MSBRoster::Player& player : roster->players)
+  {
+    std::erase_if(player.unknown_fields, [](const picojson::object::value_type& field) {
+      const auto& [key, value] = field;
+      return (key != MSBRoster::KEY_PLAYER_ID && key != MSBRoster::KEY_PLAYER_NAME) ||
+             !value.is<std::string>() || !MSBRoster::IsPlainText(value.get<std::string>());
+    });
+  }
+}
+
 std::optional<MSBRoster::Roster> ReadRoster(const std::string& json)
 {
   if (json.size() > MAX_ROSTER_SIZE)
@@ -23,6 +38,7 @@ std::optional<MSBRoster::Roster> ReadRoster(const std::string& json)
   std::optional<MSBRoster::Roster> roster = MSBRoster::FromJson(json, &error);
   if (!roster || roster->IsReadOnly() || !MSBRoster::GetProblems(*roster).empty())
     return std::nullopt;
+  DropUnknownFields(&*roster);
   return roster;
 }
 }  // namespace
@@ -33,9 +49,7 @@ std::string GetQuickMatchRosterJson(const MSBRoster::Roster& roster)
     return {};
 
   MSBRoster::Roster sent = roster;
-  sent.unknown_fields.clear();
-  for (MSBRoster::Player& player : sent.players)
-    player.unknown_fields.clear();
+  DropUnknownFields(&sent);
   return MSBRoster::ToJson(sent);
 }
 

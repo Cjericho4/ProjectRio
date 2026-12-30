@@ -183,6 +183,67 @@ TEST(NetPlayQuickMatch, SuperstarsReachTheMatch)
   EXPECT_EQ(state->superstarP1ByPosition[6], 0);
 }
 
+TEST(NetPlayQuickMatch, UniformsAndPlayerNamesReachEveryone)
+{
+  QuickMatch match = MakeReadyMatch();
+  MSBRoster::Roster roster = MakeRoster("One");
+  roster.texture_pack = {"Jerseys", std::string(64, 'a')};
+  roster.unknown_fields["Notes"] = picojson::value("private");
+  MSBRoster::Player& player = roster.players[2];
+  player.home_uniform = "Stripes";
+  player.away_uniform = "Grey";
+  player.unknown_fields["Player ID"] = picojson::value("0b7c");
+  player.unknown_fields["Player Name"] = picojson::value("Alpha");
+  player.unknown_fields["Notes"] = picojson::value("private");
+
+  // A new uniform is a change like any other
+  EXPECT_TRUE(match.SetRoster(1, 0, NetPlay::GetQuickMatchRosterJson(roster)));
+  EXPECT_FALSE(AnyReady(match));
+
+  sf::Packet packet;
+  match.Write(packet);
+  QuickMatch received;
+  ASSERT_TRUE(received.Read(packet));
+  ASSERT_TRUE(received.GetSide(0).roster);
+  const MSBRoster::Roster& sent = *received.GetSide(0).roster;
+  EXPECT_EQ(sent.texture_pack.name, "Jerseys");
+  EXPECT_EQ(sent.texture_pack.sha256, std::string(64, 'a'));
+  EXPECT_EQ(sent.players[2].home_uniform, "Stripes");
+  EXPECT_EQ(sent.players[2].away_uniform, "Grey");
+  EXPECT_EQ(sent.players[3].home_uniform, "");
+  EXPECT_TRUE(sent.unknown_fields.empty());
+  EXPECT_EQ(sent.players[2].unknown_fields.size(), 2u);
+  EXPECT_EQ(sent.players[2].unknown_fields.at("Player ID").to_str(), "0b7c");
+  EXPECT_EQ(sent.players[2].unknown_fields.at("Player Name").to_str(), "Alpha");
+}
+
+TEST(NetPlayQuickMatch, DoesntTrustUniformsAndPlayerNames)
+{
+  const auto send = [](const MSBRoster::Roster& roster) {
+    QuickMatch match = MakeReadyMatch();
+    // Not GetQuickMatchRosterJson, because another client can send anything
+    EXPECT_TRUE(match.SetRoster(2, 1, MSBRoster::ToJson(roster)));
+    return match.GetSide(1).roster;
+  };
+
+  MSBRoster::Roster roster = MakeRoster("Changed");
+  roster.unknown_fields["Notes"] = picojson::value("spam");
+  roster.players[0].unknown_fields["Notes"] = picojson::value("spam");
+  roster.players[0].unknown_fields["Player ID"] = picojson::value(5.0);
+  roster.players[1].unknown_fields["Player ID"] = picojson::value(std::string(65, 'a'));
+  roster.players[2].unknown_fields["Player Name"] = picojson::value("two\nlines");
+  const auto cleaned = send(roster);
+  ASSERT_TRUE(cleaned);
+  EXPECT_TRUE(cleaned->unknown_fields.empty());
+  for (const MSBRoster::Player& player : cleaned->players)
+    EXPECT_TRUE(player.unknown_fields.empty());
+
+  roster.players[0].home_uniform = "two\nlines";
+  EXPECT_FALSE(send(roster));
+  roster.players[0].home_uniform = std::string(65, 'a');
+  EXPECT_FALSE(send(roster));
+}
+
 TEST(NetPlayQuickMatch, NothingChangesWhileLocked)
 {
   QuickMatch match = MakeReadyMatch();

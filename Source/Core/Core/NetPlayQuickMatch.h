@@ -84,7 +84,7 @@ private:
   Players m_sides;
 };
 
-// The roster as it's sent to other players: only what the match uses, and an empty string if it
-// can't be played.
+// The roster as it's sent to other players: only what the match uses and who the players are, and
+// an empty string if it can't be played.
 std::string GetQuickMatchRosterJson(const MSBRoster::Roster& roster);
 }  // namespace NetPlay
