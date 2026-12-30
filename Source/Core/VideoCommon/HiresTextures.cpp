@@ -43,21 +43,32 @@ static std::unordered_map<std::string, bool> s_hires_texture_id_to_arbmipmap;
 
 static auto s_file_library = std::make_shared<VideoCommon::DirectFilesystemAssetLibrary>();
 
+struct LoadedMarkedTextures
+{
+  u8 marker;
+  std::unordered_map<std::string, bool> id_to_arbmipmap;
+  std::unordered_map<std::string, std::shared_ptr<HiresTexture>> textures;
+};
+
+static std::mutex s_marked_textures_lock;
+static std::vector<MarkedTextures> s_marked_textures;
+static std::vector<LoadedMarkedTextures> s_loaded_marked_textures;
+
 // Forward declaration; defined alongside the public helpers near the bottom of the file.
 static TexturePackGame ReadPackDeclaredGame(const std::string& pack_root);
 
 namespace
 {
-std::pair<std::string, bool> GetNameArbPair(const TextureInfo& texture_info)
+std::pair<std::string, bool>
+GetNameArbPair(const std::unordered_map<std::string, bool>& id_to_arbmipmap,
+               const TextureInfo::NameDetails& texture_name_details, bool any_texture_hash)
 {
-  if (s_hires_texture_id_to_arbmipmap.empty())
+  if (id_to_arbmipmap.empty())
     return {"", false};
 
-  const auto texture_name_details = texture_info.CalculateTextureName();
   // look for an exact match first
   const std::string full_name = texture_name_details.GetFullName();
-  if (auto iter = s_hires_texture_id_to_arbmipmap.find(full_name);
-      iter != s_hires_texture_id_to_arbmipmap.end())
+  if (auto iter = id_to_arbmipmap.find(full_name); iter != id_to_arbmipmap.end())
   {
     return {full_name, iter->second};
   }
@@ -66,23 +77,109 @@ std::pair<std::string, bool> GetNameArbPair(const TextureInfo& texture_info)
   const std::string texture_name_single_wildcard_tlut =
       fmt::format("{}_{}_$_{}", texture_name_details.base_name, texture_name_details.texture_name,
                   texture_name_details.format_name);
-  if (auto iter = s_hires_texture_id_to_arbmipmap.find(texture_name_single_wildcard_tlut);
-      iter != s_hires_texture_id_to_arbmipmap.end())
+  if (auto iter = id_to_arbmipmap.find(texture_name_single_wildcard_tlut);
+      iter != id_to_arbmipmap.end())
   {
     return {texture_name_single_wildcard_tlut, iter->second};
   }
+
+  if (!any_texture_hash)
+    return {"", false};
 
   // Single wildcard ignoring the texture hash
   const std::string texture_name_single_wildcard_tex =
       fmt::format("{}_${}_{}", texture_name_details.base_name, texture_name_details.tlut_name,
                   texture_name_details.format_name);
-  if (auto iter = s_hires_texture_id_to_arbmipmap.find(texture_name_single_wildcard_tex);
-      iter != s_hires_texture_id_to_arbmipmap.end())
+  if (auto iter = id_to_arbmipmap.find(texture_name_single_wildcard_tex);
+      iter != id_to_arbmipmap.end())
   {
     return {texture_name_single_wildcard_tex, iter->second};
   }
 
   return {"", false};
+}
+
+std::shared_ptr<HiresTexture> GetHiresTexture(const std::string& base_filename,
+                                              bool has_arb_mipmaps)
+{
+  if (auto iter = s_hires_texture_cache.find(base_filename); iter != s_hires_texture_cache.end())
+  {
+    return iter->second;
+  }
+  else
+  {
+    auto& system = Core::System::GetInstance();
+    auto hires_texture = std::make_shared<HiresTexture>(
+        has_arb_mipmaps,
+        system.GetCustomAssetLoader().LoadGameTexture(base_filename, s_file_library));
+    if (g_ActiveConfig.bCacheHiresTextures)
+    {
+      s_hires_texture_cache.try_emplace(base_filename, hires_texture);
+    }
+    return hires_texture;
+  }
+}
+
+// Always loads all of them. There are few, and they would flash if they were loaded when the game
+// first uses them.
+void LoadMarkedTextures()
+{
+  std::lock_guard lk(s_marked_textures_lock);
+  s_loaded_marked_textures.clear();
+  for (const auto& [marker, files] : s_marked_textures)
+  {
+    LoadedMarkedTextures loaded{marker, {}, {}};
+    for (const auto& [filename, path] : files)
+    {
+      std::string name = filename;
+      const bool has_arbitrary_mipmaps = name.ends_with("_arb");
+      if (has_arbitrary_mipmaps)
+        name.resize(name.size() - 4);
+
+      const std::string id = fmt::format("{} (marker {})", name, marker);
+      s_file_library->SetAssetIDMapData(id, {{"texture", StringToPath(path)}});
+      auto& loader = Core::System::GetInstance().GetCustomAssetLoader();
+      loaded.id_to_arbmipmap.try_emplace(name, has_arbitrary_mipmaps);
+      loaded.textures.try_emplace(
+          name, std::make_shared<HiresTexture>(has_arbitrary_mipmaps,
+                                               loader.LoadGameTexture(id, s_file_library)));
+    }
+    s_loaded_marked_textures.push_back(std::move(loaded));
+  }
+}
+
+// Tries the name that the texture has without each of the markers. An unmarked texture can't get a
+// known name that way, because names have a 64-bit hash. This comes before the normal search: a
+// pack for Duplicate Character Textures can have another copy's file under the marked name.
+std::shared_ptr<HiresTexture> SearchMarkedTexture(const TextureInfo& texture_info)
+{
+  constexpr size_t MARKED_BYTE = 7;
+
+  std::lock_guard lk(s_marked_textures_lock);
+  if (s_loaded_marked_textures.empty() || !texture_info.GetData() || texture_info.IsFromTmem() ||
+      texture_info.GetTextureSize() <= MARKED_BYTE)
+  {
+    return nullptr;
+  }
+
+  std::vector<u8> data(texture_info.GetData(),
+                       texture_info.GetData() + texture_info.GetTextureSize());
+  const u8 marked_byte = data[MARKED_BYTE];
+  for (const auto& [marker, id_to_arbmipmap, textures] : s_loaded_marked_textures)
+  {
+    data[MARKED_BYTE] = marked_byte - marker;
+    const auto name = texture_info.CalculateTextureName(data.data());
+    const std::string marked_filename = GetNameArbPair(id_to_arbmipmap, name, false).first;
+    if (!marked_filename.empty())
+      return textures.at(marked_filename);
+
+    // Not one of this copy's pictures, so it looks like the unmarked texture does
+    const auto [base_filename, has_arb_mipmaps] =
+        GetNameArbPair(s_hires_texture_id_to_arbmipmap, name, false);
+    if (!base_filename.empty())
+      return GetHiresTexture(base_filename, has_arb_mipmaps);
+  }
+  return nullptr;
 }
 }  // namespace
 
@@ -208,6 +305,8 @@ void HiresTexture::Update()
     }
   }
 
+  LoadMarkedTextures();
+
   if (g_ActiveConfig.bCacheHiresTextures)
   {
     OSD::AddMessage(fmt::format("Loading '{}' custom textures", s_hires_texture_cache.size()),
@@ -225,30 +324,42 @@ void HiresTexture::Clear()
   s_hires_texture_cache.clear();
   s_hires_texture_id_to_arbmipmap.clear();
   s_file_library = std::make_shared<VideoCommon::DirectFilesystemAssetLibrary>();
+
+  std::lock_guard lk(s_marked_textures_lock);
+  s_loaded_marked_textures.clear();
+}
+
+void HiresTexture::SetMarkedTextures(std::vector<MarkedTextures> textures)
+{
+  std::lock_guard lk(s_marked_textures_lock);
+  s_marked_textures = std::move(textures);
+}
+
+void HiresTexture::RemoveMarkedPictures()
+{
+  std::lock_guard lk(s_marked_textures_lock);
+  for (MarkedTextures& marked : s_marked_textures)
+    marked.files.clear();
+  for (LoadedMarkedTextures& loaded : s_loaded_marked_textures)
+  {
+    loaded.id_to_arbmipmap.clear();
+    loaded.textures.clear();
+  }
 }
 
 std::shared_ptr<HiresTexture> HiresTexture::Search(const TextureInfo& texture_info)
 {
-  const auto [base_filename, has_arb_mipmaps] = GetNameArbPair(texture_info);
-  if (base_filename == "")
+  if (auto marked_texture = SearchMarkedTexture(texture_info))
+    return marked_texture;
+
+  if (s_hires_texture_id_to_arbmipmap.empty())
     return nullptr;
 
-  if (auto iter = s_hires_texture_cache.find(base_filename); iter != s_hires_texture_cache.end())
-  {
-    return iter->second;
-  }
-  else
-  {
-    auto& system = Core::System::GetInstance();
-    auto hires_texture = std::make_shared<HiresTexture>(
-        has_arb_mipmaps,
-        system.GetCustomAssetLoader().LoadGameTexture(base_filename, s_file_library));
-    if (g_ActiveConfig.bCacheHiresTextures)
-    {
-      s_hires_texture_cache.try_emplace(base_filename, hires_texture);
-    }
-    return hires_texture;
-  }
+  const auto [base_filename, has_arb_mipmaps] =
+      GetNameArbPair(s_hires_texture_id_to_arbmipmap, texture_info.CalculateTextureName(), true);
+  if (base_filename == "")
+    return nullptr;
+  return GetHiresTexture(base_filename, has_arb_mipmaps);
 }
 
 HiresTexture::HiresTexture(bool has_arbitrary_mipmaps,

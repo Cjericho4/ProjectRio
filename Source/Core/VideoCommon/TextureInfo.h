@@ -32,6 +32,8 @@ public:
     std::string GetFullName() const;
   };
   NameDetails CalculateTextureName() const;
+  // The name that this texture would have with other data of the same size.
+  NameDetails CalculateTextureName(const u8* data) const;
 
   const u8* GetData() const;
   const u8* GetTlutAddress() const;

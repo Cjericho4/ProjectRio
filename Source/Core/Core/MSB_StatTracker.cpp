@@ -28,6 +28,7 @@
 #include "Common/TagSet.h"
 
 #include "Core/GeckoCodeConfig.h"
+#include "Core/MSB_PlayerUniforms.h"
 #include "Core/NetPlayClient.h"
 #include "Core/NetPlayServer.h"
 
@@ -178,6 +179,7 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
         m_saw_game_start_movie = false;
     else if (static_cast<GAME_CONTROL_STATE>(PowerPC::MMU::HostRead_U8(guard, aGameControlStateCurr)) == GAME_CONTROL_STATE::GAME_START_MOVIE)
         m_saw_game_start_movie = true;
+    MSBPlayerUniforms::Update(game_rel_loaded);
 
     //Start recording on the frame the game flags the match as started (the first at bat).
     //This runs before the At Bat State Machine so the first event is created on this same frame
@@ -1488,6 +1490,12 @@ std::string StatTracker::getHUDJSON(std::string in_event_num, Event& in_curr_eve
     json_stream << "  \"Away Batter Roster Loc\": "    << std::to_string(in_curr_event.away_batter_roster_loc) << ",\n";
     json_stream << "  \"Home Batter Roster Loc\": "    << std::to_string(in_curr_event.home_batter_roster_loc) << ",\n";
 
+    const MSBPlayerUniforms::MatchUniforms& uniforms = MSBPlayerUniforms::GetMatch();
+    if (!uniforms.away.texture_pack.name.empty())
+        json_stream << "  \"Away " << MSBRoster::KEY_TEXTURE_PACK << "\": " << MSBRoster::TexturePackToJson(uniforms.away.texture_pack) << ",\n";
+    if (!uniforms.home.texture_pack.name.empty())
+        json_stream << "  \"Home " << MSBRoster::KEY_TEXTURE_PACK << "\": " << MSBRoster::TexturePackToJson(uniforms.home.texture_pack) << ",\n";
+
     for (int team=0; team < 2; ++team){
         for (int roster=0; roster < cRosterSize; ++roster){
 
@@ -1512,6 +1520,13 @@ std::string StatTracker::getHUDJSON(std::string in_event_num, Event& in_curr_eve
             json_stream << "    \"Fielding Hand\": " << decode("Hand", char_summary.fielding_hand, inDecode) << ",\n";
             json_stream << "    \"Batting Hand\": "  << decode("Hand", char_summary.batting_hand, inDecode) << ",\n";
             json_stream << "    \"Fielding Position\": " << decode("Position", m_fielder_tracker[team].fielder_map[roster].current_pos, inDecode) << ",\n";
+            const MSBRoster::Player& player = (team == 0 ? uniforms.away : uniforms.home).players[roster];
+            if (player.char_id == char_summary.char_id) {
+                if (!player.home_uniform.empty())
+                    json_stream << "    \"" << MSBRoster::KEY_HOME_UNIFORM << "\": " << picojson::value(player.home_uniform).serialize() << ",\n";
+                if (!player.away_uniform.empty())
+                    json_stream << "    \"" << MSBRoster::KEY_AWAY_UNIFORM << "\": " << picojson::value(player.away_uniform).serialize() << ",\n";
+            }
 
             //=== Defensive Stats ===
             EndGameRosterDefensiveStats& def_stat = char_summary.end_game_defensive_stats;

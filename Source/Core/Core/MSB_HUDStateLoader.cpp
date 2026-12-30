@@ -1,5 +1,6 @@
 #include "Core/MSB_HUDStateLoader.h"
 #include "Core/MSB_GenerateQuickMatchSetupGeckoCode.h"
+#include "Core/MSB_Roster.h"
 #include "Core/MSB_SafeJson.h"
 #include "Common/Logging/Log.h"
 #include "Common/StringUtil.h"
@@ -722,6 +723,10 @@ bool LoadStateFromHudJson(const std::string& json_str, MSBQuickMatchGameState& o
             INFO_LOG_FMT(COMMON, "{} Hits: not set (no \"{} Hits\" or roster Offensive Stats; 0)",
                          teamName, teamName);
     }
+
+    // The HUD's rosters are in batting order, like the ones that the game gets
+    if (const auto teams = MSBRoster::TeamsFromHud(json_str))
+      state.uniforms = {(*teams)[0].roster, (*teams)[1].roster, !p1IsAway};
 
     // === DEBUG LOGGING OF LOADED STATE ===
     INFO_LOG_FMT(COMMON, "=== HUD State Loaded ===");

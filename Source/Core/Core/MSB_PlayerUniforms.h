@@ -7,6 +7,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <vector>
 
 #include "Common/CommonTypes.h"
 #include "Core/GeckoCode.h"
@@ -18,6 +19,11 @@
 // of theirs. So when a match has uniforms, Rio adds a version of the Duplicate Character Textures
 // code that marks the textures of each player with a uniform. The marker comes from the player's
 // place on the roster.
+//
+// The pictures are plain texture files in Load/Uniforms/<texture pack>/<character>/<uniform>/, for
+// example "Load/Uniforms/Jerseys/DK/Stripes/tex1_128x128_0123456789abcdef_14.png". They're named
+// like any custom texture for the unchanged game, and the characters as in MSBRoster. Everyone
+// needs their own copy. Without it, the players have their normal textures.
 namespace MSBPlayerUniforms
 {
 // The two teams of a match. Batting order is also the order of the rosters in the game, because
@@ -39,4 +45,19 @@ bool IsUniformsCode(const Gecko::GeckoCode& code);
 // For netplay: whether the host's codes mark the same players as this client would.
 bool HasSameMarkers(std::span<const Gecko::GeckoCode::Code> host_codes,
                     const MatchUniforms& uniforms);
+
+// The folders on this computer
+std::vector<std::string> GetTexturePacks();
+std::vector<std::string> GetUniforms(const std::string& texture_pack, u8 char_id);
+// The SHA-256 of all pictures that a roster uses, or an empty string if one of its uniforms is
+// missing.
+std::string GetChecksum(const MSBRoster::Roster& roster);
+
+// When a game boots. Finds the pictures, and tells the player about the ones that are missing.
+void StartMatch(const MatchUniforms& uniforms);
+// After each frame. The uniforms end when the game goes from the match back to its menus, where the
+// next one can have other players in the same places.
+void Update(bool is_match_loaded);
+// Without any uniforms when there's no match
+const MatchUniforms& GetMatch();
 }  // namespace MSBPlayerUniforms

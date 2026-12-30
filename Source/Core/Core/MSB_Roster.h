@@ -29,6 +29,12 @@ constexpr size_t PLAYERS_PER_ROSTER = 9;
 constexpr u8 NUM_POSITIONS = 9;
 constexpr size_t MAX_TEXT_LENGTH = 64;
 
+// Also in the HUD files, so that a Fast Reset and a roster made from the last game have the
+// uniforms
+constexpr char KEY_HOME_UNIFORM[] = "Home Uniform";
+constexpr char KEY_AWAY_UNIFORM[] = "Away Uniform";  // For away games, if it has one
+constexpr char KEY_TEXTURE_PACK[] = "Texture Pack";
+
 // Who a player is in a league. Rio doesn't use these yet, so they stay in unknown_fields.
 constexpr char KEY_PLAYER_ID[] = "Player ID";
 constexpr char KEY_PLAYER_NAME[] = "Player Name";
@@ -116,6 +122,7 @@ struct GameTeam
 };
 
 std::string ToJson(const Roster& roster);
+std::string TexturePackToJson(const TexturePack& texture_pack);
 // On failure, returns nullopt and explains why in error.
 std::optional<Roster> FromJson(const std::string& json, std::string* error);
 

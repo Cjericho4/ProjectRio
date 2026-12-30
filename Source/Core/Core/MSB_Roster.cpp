@@ -31,7 +31,6 @@ constexpr char KEY_ID[] = "ID";
 constexpr char KEY_NAME[] = "Name";
 constexpr char KEY_LOGO[] = "Logo";
 constexpr char KEY_PLAYERS[] = "Players";
-constexpr char KEY_TEXTURE_PACK[] = "Texture Pack";
 constexpr char KEY_SHA256[] = "SHA256";
 
 // The stat tracker's names. See "Away Roster N" in StatTracker::getHUDJSON.
@@ -41,8 +40,6 @@ constexpr char KEY_BATTING_HAND[] = "Batting Hand";
 constexpr char KEY_FIELDING_HAND[] = "Fielding Hand";
 constexpr char KEY_SUPERSTAR[] = "Superstar";
 constexpr char KEY_CAPTAIN[] = "Captain";
-constexpr char KEY_HOME_UNIFORM[] = "Home Uniform";
-constexpr char KEY_AWAY_UNIFORM[] = "Away Uniform";
 
 constexpr u8 MAX_CHAR_ID = 0x35;
 constexpr u8 MAX_LOGO = 0x2F;
@@ -173,6 +170,15 @@ picojson::value WritePlayer(const Player& player)
   return picojson::value(fields);
 }
 
+picojson::value WriteTexturePack(const TexturePack& pack)
+{
+  picojson::object fields;
+  fields[KEY_NAME] = picojson::value(pack.name);
+  if (!pack.sha256.empty())
+    fields[KEY_SHA256] = picojson::value(pack.sha256);
+  return picojson::value(fields);
+}
+
 std::string FileName(const std::string& path)
 {
   std::string name;
@@ -271,15 +277,14 @@ std::string ToJson(const Roster& roster)
   if (roster.logo)
     root[KEY_LOGO] = Number(*roster.logo);
   if (!roster.texture_pack.name.empty())
-  {
-    picojson::object pack;
-    pack[KEY_NAME] = picojson::value(roster.texture_pack.name);
-    if (!roster.texture_pack.sha256.empty())
-      pack[KEY_SHA256] = picojson::value(roster.texture_pack.sha256);
-    root[KEY_TEXTURE_PACK] = picojson::value(pack);
-  }
+    root[KEY_TEXTURE_PACK] = WriteTexturePack(roster.texture_pack);
   root[KEY_PLAYERS] = picojson::value(players);
   return picojson::value(root).serialize(true);
+}
+
+std::string TexturePackToJson(const TexturePack& texture_pack)
+{
+  return WriteTexturePack(texture_pack).serialize();
 }
 
 std::optional<Roster> FromJson(const std::string& json, std::string* error)
@@ -367,7 +372,8 @@ std::optional<std::array<GameTeam, 2>> TeamsFromHud(const std::string& json)
     Roster& roster = teams[i].roster;
     bool valid =
         TakeString(&fields, (side + " Player").c_str(), &teams[i].player, &error) &&
-        TakeOptional(&fields, (side + " Logo").c_str(), MAX_LOGO, &roster.logo, &error);
+        TakeOptional(&fields, (side + " Logo").c_str(), MAX_LOGO, &roster.logo, &error) &&
+        TakeTexturePack(&fields, side + " " + KEY_TEXTURE_PACK, &roster.texture_pack, &error);
 
     for (size_t j = 0; valid && j < PLAYERS_PER_ROSTER; j++)
     {

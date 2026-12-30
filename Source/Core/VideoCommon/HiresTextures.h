@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <map>
 #include <memory>
 #include <set>
 #include <string>
@@ -76,6 +77,15 @@ TexturePackGame ResolvePackGame(const std::string& pack_name);
 // pack not in that list. Used as a fallback when no override or pack.json declares a game.
 TexturePackGame GetBuiltinDefaultGame(const std::string& pack_name);
 
+// Custom textures for one copy of a character. The gecko code that tells the copies apart adds
+// their marker to byte 7 of their textures (see Core/MSB_PlayerUniforms.h).
+struct MarkedTextures
+{
+  u8 marker = 0;
+  // Path of each picture by the name of the unmarked texture
+  std::map<std::string, std::string> files;
+};
+
 class HiresTexture
 {
 public:
@@ -84,6 +94,11 @@ public:
   static void Clear();
   static void Shutdown();
   static std::shared_ptr<HiresTexture> Search(const TextureInfo& texture_info);
+
+  // Replaces the marked textures. They are loaded with the next Update, when a game boots.
+  static void SetMarkedTextures(std::vector<MarkedTextures> textures);
+  // Works right away. The game keeps marking textures, and they look like the unmarked ones again.
+  static void RemoveMarkedPictures();
 
   HiresTexture(bool has_arbitrary_mipmaps, std::shared_ptr<VideoCommon::GameTextureAsset> asset);
 

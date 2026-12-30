@@ -90,6 +90,7 @@
 #include "DiscIO/RiivolutionPatcher.h"
 #include "Core/MSB_StatTracker.h"
 #include "Core/MSB_GenerateQuickMatchSetupGeckoCode.h"
+#include "Core/MSB_PlayerUniforms.h"
 
 #include "InputCommon/ControlReference/ControlReference.h"
 #include "InputCommon/ControllerInterface/ControllerInterface.h"
@@ -1187,6 +1188,11 @@ static void EmuThread(Core::System& system, std::unique_ptr<BootParameters> boot
   }};
 
   VideoBackendBase::PopulateBackendInfo(wsi);
+
+  // Before the video backend, which loads the custom textures
+  const bool is_set_up = Gecko::isLoadingFromHUD && SConfig::GetInstance().GetGameID() == "GYQE01";
+  MSBPlayerUniforms::StartMatch(is_set_up ? Gecko::HUDState.uniforms :
+                                            MSBPlayerUniforms::MatchUniforms{});
 
   if (!g_video_backend->Initialize(wsi))
   {

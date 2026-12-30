@@ -105,7 +105,12 @@ std::string TextureInfo::NameDetails::GetFullName() const
 
 TextureInfo::NameDetails TextureInfo::CalculateTextureName() const
 {
-  if (!m_ptr)
+  return CalculateTextureName(m_ptr);
+}
+
+TextureInfo::NameDetails TextureInfo::CalculateTextureName(const u8* data) const
+{
+  if (!data)
     return NameDetails{};
 
   const u8* tlut = m_tlut_ptr;
@@ -121,8 +126,8 @@ TextureInfo::NameDetails TextureInfo::CalculateTextureName() const
   case 16 * 2:
     for (size_t i = 0; i < m_texture_size; i++)
     {
-      const u32 low_nibble = m_ptr[i] & 0xf;
-      const u32 high_nibble = m_ptr[i] >> 4;
+      const u32 low_nibble = data[i] & 0xf;
+      const u32 high_nibble = data[i] >> 4;
 
       min = std::min({min, low_nibble, high_nibble});
       max = std::max({max, low_nibble, high_nibble});
@@ -132,7 +137,7 @@ TextureInfo::NameDetails TextureInfo::CalculateTextureName() const
   {
     for (size_t i = 0; i < m_texture_size; i++)
     {
-      const u32 texture_byte = m_ptr[i];
+      const u32 texture_byte = data[i];
 
       min = std::min(min, texture_byte);
       max = std::max(max, texture_byte);
@@ -142,7 +147,7 @@ TextureInfo::NameDetails TextureInfo::CalculateTextureName() const
   case 16384 * 2:
     for (size_t i = 0; i < m_texture_size; i += sizeof(u16))
     {
-      const u32 texture_halfword = Common::swap16(m_ptr[i]) & 0x3fff;
+      const u32 texture_halfword = Common::swap16(data[i]) & 0x3fff;
 
       min = std::min(min, texture_halfword);
       max = std::max(max, texture_halfword);
@@ -155,7 +160,7 @@ TextureInfo::NameDetails TextureInfo::CalculateTextureName() const
     tlut += 2 * min;
   }
 
-  const u64 tex_hash = XXH64(m_ptr, m_texture_size, 0);
+  const u64 tex_hash = XXH64(data, m_texture_size, 0);
   const u64 tlut_hash = tlut_size ? XXH64(tlut, tlut_size, 0) : 0;
 
   NameDetails result;

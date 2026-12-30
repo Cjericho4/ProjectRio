@@ -6,12 +6,22 @@
 #include <algorithm>
 #include <array>
 #include <iterator>
-#include <vector>
+#include <map>
+#include <set>
+#include <utility>
 
 #include <fmt/format.h>
+#include <mbedtls/sha256.h>
 
+#include "Common/FileSearch.h"
+#include "Common/FileUtil.h"
 #include "Common/Hash.h"
 #include "Common/Logging/Log.h"
+#include "Common/StringUtil.h"
+#include "Common/Swap.h"
+#include "Core/Config/GraphicsSettings.h"
+#include "VideoCommon/HiresTextures.h"
+#include "VideoCommon/OnScreenDisplay.h"
 
 namespace MSBPlayerUniforms
 {
@@ -108,6 +118,115 @@ std::vector<Table> FindTables(std::span<const u32> words)
   }
   return tables;
 }
+
+MatchUniforms s_match;
+bool s_match_was_loaded = false;
+
+std::string GetUniformsFolder()
+{
+  return File::GetUserPath(D_LOAD_IDX) + "Uniforms/";
+}
+
+// Leaves out names that a roster couldn't have
+std::vector<std::string> GetFolders(const std::string& parent)
+{
+  std::vector<std::string> names;
+  if (!File::IsDirectory(parent))
+    return names;
+  for (const File::FSTEntry& entry : File::ScanDirectoryTree(parent, false).children)
+  {
+    if (entry.isDirectory && MSBRoster::IsPlainText(entry.virtualName))
+      names.push_back(entry.virtualName);
+  }
+  std::ranges::sort(names);
+  return names;
+}
+
+// Goes down one folder for each name. Rosters come from other people, so a name is only compared
+// with the folders that are there, and never becomes a path itself.
+std::optional<std::string> FindFolder(std::initializer_list<std::string> names)
+{
+  std::string path = GetUniformsFolder();
+  for (const std::string& name : names)
+  {
+    const std::vector<std::string> folders = GetFolders(path);
+    const auto folder = std::ranges::find(folders, name);
+    if (folder == folders.end())
+      return std::nullopt;
+    path += *folder + '/';
+  }
+  return path;
+}
+
+std::optional<std::string> FindUniform(const std::string& texture_pack, u8 char_id,
+                                       const std::string& uniform)
+{
+  return FindFolder({texture_pack, MSBRoster::GetCharacterNames().at(char_id), uniform});
+}
+
+// The pictures of a uniform: the name of the texture and the path
+std::map<std::string, std::string> FindPictures(const std::string& folder)
+{
+  std::map<std::string, std::string> pictures;
+  for (const std::string& path : Common::DoFileSearch({folder}, {".png", ".dds"}, true))
+  {
+    std::string name;
+    SplitPath(path, nullptr, &name, nullptr);
+    if (name.starts_with("tex1_"))
+      pictures.try_emplace(name, path);
+  }
+  return pictures;
+}
+
+// Adds the pictures of a team to marked, and what's wrong with them to problems.
+void FindTeamPictures(const MSBRoster::Roster& roster, bool is_away, u8 first_marker,
+                      std::vector<MarkedTextures>* marked, std::vector<std::string>* problems)
+{
+  if (!HasUniforms(roster, is_away))
+    return;
+
+  const std::string& texture_pack = roster.texture_pack.name;
+  const bool has_pack = FindFolder({texture_pack}).has_value();
+  if (!has_pack)
+  {
+    problems->push_back(fmt::format(
+        "The texture pack {} isn't installed, so {} has its normal textures.", texture_pack,
+        MSBRoster::IsPlainText(roster.name) ? roster.name :
+        is_away                             ? "Away" :
+                                              "Home"));
+  }
+
+  bool is_complete = has_pack;
+  for (size_t i = 0; i < MSBRoster::PLAYERS_PER_ROSTER; i++)
+  {
+    const std::string uniform = GetUniform(roster, i, is_away);
+    const std::optional<u8> char_id = roster.players[i].char_id;
+    if (uniform.empty() || !char_id)
+      continue;
+
+    // A marker without pictures is worth having too: it lets the normal texture packs work
+    MarkedTextures& textures = marked->emplace_back();
+    textures.marker = static_cast<u8>(first_marker + i);
+    if (!has_pack)
+      continue;
+    if (const std::optional<std::string> folder = FindUniform(texture_pack, *char_id, uniform))
+      textures.files = FindPictures(*folder);
+    if (textures.files.empty())
+    {
+      problems->push_back(fmt::format("The texture pack {} has no {} for {}.", texture_pack,
+                                      uniform, MSBRoster::GetCharacterNames().at(*char_id)));
+      is_complete = false;
+    }
+  }
+
+  if (is_complete && !roster.texture_pack.sha256.empty() &&
+      roster.texture_pack.sha256 != GetChecksum(roster))
+  {
+    problems->push_back(fmt::format(
+        "Your pictures in the texture pack {} aren't the ones that the roster was saved with.",
+        texture_pack));
+  }
+}
 }  // namespace
 
 std::string GetUniform(const MSBRoster::Roster& roster, size_t player, bool is_away)
@@ -165,5 +284,110 @@ bool HasSameMarkers(std::span<const Gecko::GeckoCode::Code> host_codes,
   if (!HasUniforms(uniforms))
     return tables.empty();
   return tables.size() == 1 && tables.front() == MakeTable(uniforms);
+}
+
+std::vector<std::string> GetTexturePacks()
+{
+  return GetFolders(GetUniformsFolder());
+}
+
+std::vector<std::string> GetUniforms(const std::string& texture_pack, u8 char_id)
+{
+  const auto folder = FindFolder({texture_pack, MSBRoster::GetCharacterNames().at(char_id)});
+  return folder ? GetFolders(*folder) : std::vector<std::string>{};
+}
+
+std::string GetChecksum(const MSBRoster::Roster& roster)
+{
+  std::set<std::pair<u8, std::string>> uniforms;
+  for (const MSBRoster::Player& player : roster.players)
+  {
+    for (const std::string& uniform : {player.home_uniform, player.away_uniform})
+    {
+      if (player.char_id && !uniform.empty())
+        uniforms.emplace(*player.char_id, uniform);
+    }
+  }
+  if (uniforms.empty())
+    return {};
+
+  mbedtls_sha256_context context;
+  mbedtls_sha256_init(&context);
+  mbedtls_sha256_starts_ret(&context, 0);
+  // With the length first, so that it's clear where each one ends
+  const auto add = [&context](const std::string& data) {
+    const u64 size = Common::swap64(u64{data.size()});
+    mbedtls_sha256_update_ret(&context, reinterpret_cast<const u8*>(&size), sizeof(size));
+    mbedtls_sha256_update_ret(&context, reinterpret_cast<const u8*>(data.data()), data.size());
+  };
+
+  bool is_complete = true;
+  for (const auto& [char_id, uniform] : uniforms)
+  {
+    const auto folder = FindUniform(roster.texture_pack.name, char_id, uniform);
+    const auto pictures = folder ? FindPictures(*folder) : std::map<std::string, std::string>{};
+    is_complete &= !pictures.empty();
+    add(MSBRoster::GetCharacterNames().at(char_id));
+    add(uniform);
+    for (const auto& [name, path] : pictures)
+    {
+      std::string data;
+      is_complete &= File::ReadFileToString(path, data);
+      add(name);
+      add(data);
+    }
+  }
+
+  std::array<u8, 32> hash;
+  mbedtls_sha256_finish_ret(&context, hash.data());
+  mbedtls_sha256_free(&context);
+  return is_complete ? Common::BytesToHexString(hash) : std::string{};
+}
+
+void StartMatch(const MatchUniforms& uniforms)
+{
+  s_match = HasUniforms(uniforms) ? uniforms : MatchUniforms{};
+  s_match_was_loaded = false;
+
+  std::vector<MarkedTextures> marked;
+  std::vector<std::string> problems;
+  if (HasUniforms(uniforms))
+  {
+    constexpr u8 PLAYER1 = 1;
+    constexpr u8 PLAYER2 = PLAYER1 + MSBRoster::PLAYERS_PER_ROSTER;
+    FindTeamPictures(uniforms.away, true, uniforms.player1_is_home ? PLAYER2 : PLAYER1, &marked,
+                     &problems);
+    FindTeamPictures(uniforms.home, false, uniforms.player1_is_home ? PLAYER1 : PLAYER2, &marked,
+                     &problems);
+    if (!Config::Get(Config::GFX_HIRES_TEXTURES))
+      problems.push_back("The players' uniforms don't show, because Load Custom Textures is off.");
+  }
+
+  for (const MarkedTextures& textures : marked)
+  {
+    INFO_LOG_FMT(COMMON, "Player uniforms: marker {} has {} pictures", textures.marker,
+                 textures.files.size());
+  }
+  for (const std::string& problem : problems)
+  {
+    WARN_LOG_FMT(COMMON, "Player uniforms: {}", problem);
+    OSD::AddMessage(problem, OSD::Duration::VERY_LONG, OSD::Color::YELLOW);
+  }
+  HiresTexture::SetMarkedTextures(std::move(marked));
+}
+
+void Update(bool is_match_loaded)
+{
+  if (s_match_was_loaded && !is_match_loaded)
+  {
+    s_match = {};
+    HiresTexture::RemoveMarkedPictures();
+  }
+  s_match_was_loaded = is_match_loaded;
+}
+
+const MatchUniforms& GetMatch()
+{
+  return s_match;
 }
 }  // namespace MSBPlayerUniforms

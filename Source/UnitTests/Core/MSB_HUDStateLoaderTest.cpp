@@ -513,6 +513,29 @@ TEST(MSBHUDStateLoader, ReadsPlayersFromASavedRoster)
   EXPECT_EQ(state.captainPositionP1, roster.players[3].fielding_position);
 }
 
+// A Fast Reset gives the players their uniforms back
+TEST(MSBHUDStateLoader, ReadsUniforms)
+{
+  HudNode hud = MakeHud();
+  hud.Set("Home Texture Pack", Raw(R"({"Name": "Jerseys", "SHA256": "ab"})"));
+  hud.Find("Home Roster 3")->Set("Home Uniform", Str("Stripes"));
+  hud.Find("Home Roster 3")->Set("Away Uniform", Str("Grey"));
+
+  MSBQuickMatchGameState state;
+  ASSERT_TRUE(LoadStateFromHudJson(hud.Serialize(), state, HOME_USER, AWAY_USER));
+  EXPECT_TRUE(state.uniforms.player1_is_home);
+  EXPECT_EQ(state.uniforms.home.texture_pack.name, "Jerseys");
+  EXPECT_EQ(state.uniforms.home.texture_pack.sha256, "ab");
+  EXPECT_EQ(state.uniforms.home.players[3].home_uniform, "Stripes");
+  EXPECT_EQ(state.uniforms.home.players[3].away_uniform, "Grey");
+  EXPECT_EQ(state.uniforms.home.players[3].char_id, state.rosterCharP1BySlot[3]);
+  EXPECT_EQ(state.uniforms.away.texture_pack.name, "");
+  EXPECT_TRUE(MSBPlayerUniforms::GenerateGeckoCode(state.uniforms));
+
+  ASSERT_TRUE(LoadStateFromHudJson(MakeHud().Serialize(), state, HOME_USER, AWAY_USER));
+  EXPECT_FALSE(MSBPlayerUniforms::GenerateGeckoCode(state.uniforms));
+}
+
 TEST(MSBHUDStateLoader, ValidHudEventInfo)
 {
   HUDEventInfo info;

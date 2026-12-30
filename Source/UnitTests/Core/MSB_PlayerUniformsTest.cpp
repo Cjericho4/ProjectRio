@@ -11,8 +11,11 @@
 
 #include <SFML/Network/Packet.hpp>
 
+#include "Common/Config/Config.h"
+#include "Common/FileUtil.h"
 #include "Common/IniFile.h"
 #include "Common/TagSet.h"
+#include "Core/Config/GraphicsSettings.h"
 #include "Core/GeckoCode.h"
 #include "Core/GeckoCodeConfig.h"
 #include "Core/MSB_NewMatch.h"
@@ -259,4 +262,101 @@ TEST_F(PlayerUniformsCodes, WorkInAGameMode)
   ASSERT_FALSE(active.empty());
   EXPECT_TRUE(MSBPlayerUniforms::IsUniformsCode(active.back()));
   EXPECT_EQ(std::ranges::count_if(active, MSBPlayerUniforms::IsUniformsCode), 1);
+}
+
+namespace
+{
+class PlayerUniformsFiles : public testing::Test
+{
+protected:
+  void SetUp() override
+  {
+    m_temp_dir = File::CreateTempDir();
+    ASSERT_FALSE(m_temp_dir.empty());
+    m_old_path = File::GetUserPath(D_LOAD_IDX);
+    File::SetUserPath(D_LOAD_IDX, m_temp_dir + "/");
+    Config::Init();
+    Config::SetCurrent(Config::GFX_HIRES_TEXTURES, true);
+
+    Write("Jerseys/DK/Stripes/tex1_64x64_0123456789abcdef_14.png", "a");
+    Write("Jerseys/DK/Stripes/shoes/tex1_32x32_0123456789abcdef_14.dds", "b");
+    Write("Jerseys/DK/Stripes/preview.png", "c");
+    Write("Jerseys/DK/Grey/tex1_64x64_0123456789abcdef_14.png", "d");
+    Write("Jerseys/DK/Dots/tex1_64x64_0123456789abcdef_14.png", "e");
+    Write("Jerseys/Toad(R)/Cap/tex1_64x64_0123456789abcdef_14.png", "f");
+  }
+
+  void TearDown() override
+  {
+    MSBPlayerUniforms::StartMatch({});
+    Config::Shutdown();
+    File::SetUserPath(D_LOAD_IDX, m_old_path);
+    File::DeleteDirRecursively(m_temp_dir);
+  }
+
+  void Write(const std::string& path, const std::string& contents)
+  {
+    const std::string full_path = m_temp_dir + "/Uniforms/" + path;
+    ASSERT_TRUE(File::CreateFullPath(full_path));
+    ASSERT_TRUE(File::WriteStringToFile(full_path, contents));
+  }
+
+  std::string m_temp_dir;
+  std::string m_old_path;
+};
+}  // namespace
+
+TEST_F(PlayerUniformsFiles, FindsTheFolders)
+{
+  using Names = std::vector<std::string>;
+  Write("Jerseys/DK/" + std::string(65, 'a') + "/tex1_64x64_0123456789abcdef_14.png", "too long");
+  EXPECT_EQ(MSBPlayerUniforms::GetTexturePacks(), Names{"Jerseys"});
+  EXPECT_EQ(MSBPlayerUniforms::GetUniforms("Jerseys", DK), (Names{"Dots", "Grey", "Stripes"}));
+  EXPECT_EQ(MSBPlayerUniforms::GetUniforms("Jerseys", 13), Names{"Cap"});
+  EXPECT_EQ(MSBPlayerUniforms::GetUniforms("Jerseys", 0), Names{});
+
+  // Names from other people never become a path
+  for (const char* name : {"", ".", "..", "Jerseys/", "../Uniforms/Jerseys", "Other"})
+    EXPECT_EQ(MSBPlayerUniforms::GetUniforms(name, DK), Names{}) << name;
+}
+
+TEST_F(PlayerUniformsFiles, ChecksumCoversThePicturesInUse)
+{
+  MSBRoster::Roster roster = MakeRoster();
+  const std::string checksum = MSBPlayerUniforms::GetChecksum(roster);
+  EXPECT_EQ(checksum.size(), 64u);
+
+  // The lineup doesn't matter, and neither do other uniforms and files
+  ASSERT_TRUE(MSBRoster::MovePlayer(&roster, 0, 7));
+  Write("Jerseys/Toad(R)/Cap/tex1_64x64_0123456789abcdef_14.png", "changed");
+  Write("Jerseys/DK/Stripes/preview.png", "changed");
+  EXPECT_EQ(MSBPlayerUniforms::GetChecksum(roster), checksum);
+
+  // The away uniform counts at home too
+  Write("Jerseys/DK/Grey/tex1_64x64_0123456789abcdef_14.png", "changed");
+  EXPECT_NE(MSBPlayerUniforms::GetChecksum(roster), checksum);
+  Write("Jerseys/DK/Grey/tex1_64x64_0123456789abcdef_14.png", "d");
+  EXPECT_EQ(MSBPlayerUniforms::GetChecksum(roster), checksum);
+  Write("Jerseys/DK/Dots/tex1_16x16_0123456789abcdef_14.png", "new");
+  EXPECT_NE(MSBPlayerUniforms::GetChecksum(roster), checksum);
+
+  roster.players[0].home_uniform = "Missing";
+  EXPECT_EQ(MSBPlayerUniforms::GetChecksum(roster), "");
+  EXPECT_EQ(MSBPlayerUniforms::GetChecksum({}), "");
+}
+
+TEST_F(PlayerUniformsFiles, UniformsLastUntilTheGameIsBackInItsMenus)
+{
+  // A game that's stopped during a match doesn't affect the next one
+  for (int i = 0; i < 2; i++)
+  {
+    MSBPlayerUniforms::StartMatch({MakeRoster(), MakeRoster(), false});
+    MSBPlayerUniforms::Update(false);
+    EXPECT_EQ(MSBPlayerUniforms::GetMatch().home.players[0].home_uniform, "Stripes");
+    MSBPlayerUniforms::Update(true);
+    EXPECT_EQ(MSBPlayerUniforms::GetMatch().home.players[0].home_uniform, "Stripes");
+  }
+
+  MSBPlayerUniforms::Update(false);
+  EXPECT_EQ(MSBPlayerUniforms::GetMatch().home.players[0].home_uniform, "");
 }
