@@ -30,6 +30,7 @@
 #include <QVBoxLayout>
 
 #include "Common/FileUtil.h"
+#include "Core/MSB_PlayerUniforms.h"
 #include "DolphinQt/Config/NewMatchDialog.h"
 #include "DolphinQt/Config/RosterDiamondWidget.h"
 #include "DolphinQt/QtUtils/ModalMessageBox.h"
@@ -45,6 +46,8 @@ enum Column
   COLUMN_THROWS,
   COLUMN_STAR,
   COLUMN_CAPTAIN,
+  COLUMN_HOME_UNIFORM,
+  COLUMN_AWAY_UNIFORM,
   NUM_COLUMNS
 };
 
@@ -64,6 +67,22 @@ std::optional<u8> CurrentValue(const QComboBox* combo)
 void ShowValue(QComboBox* combo, std::optional<u8> value)
 {
   combo->setCurrentIndex(value ? combo->findData(static_cast<uint>(*value)) : -1);
+}
+
+// Fills a combo box with the folders that are there. default_text is the choice of none of them.
+void ShowFolders(QComboBox* combo, const QString& default_text,
+                 const std::vector<std::string>& folders, const std::string& current)
+{
+  combo->clear();
+  combo->addItem(default_text, QString{});
+  for (const std::string& folder : folders)
+    combo->addItem(QString::fromStdString(folder), QString::fromStdString(folder));
+
+  // Rosters can come from someone with other files. Theirs stays until something else is chosen.
+  const QString name = QString::fromStdString(current);
+  if (combo->findData(name) < 0)
+    combo->addItem(RosterManagerDialog::tr("%1 (missing)").arg(name), name);
+  combo->setCurrentIndex(combo->findData(name));
 }
 
 QWidget* Centered(QWidget* widget)
@@ -178,15 +197,24 @@ QWidget* RosterManagerDialog::CreateEditorPane()
   for (const auto& [id, name] : MSBRoster::GetLogoNames())
     m_logo->addItem(QString::fromStdString(name), static_cast<uint>(id));
 
+  m_texture_pack = new QComboBox;
+  m_texture_pack->setToolTip(
+      tr("Where the players' own uniforms come from. To add a texture pack, put "
+         "its pictures in folders like these in the user folder:\n"
+         "Load/Uniforms/Jerseys/DK/Stripes"));
+
   auto* top = new QHBoxLayout;
   top->addWidget(new QLabel(tr("Name")));
   top->addWidget(m_name, 1);
   top->addWidget(new QLabel(tr("Logo")));
   top->addWidget(m_logo);
+  top->addWidget(new QLabel(tr("Textures")));
+  top->addWidget(m_texture_pack);
 
   m_table = new QTableWidget(static_cast<int>(MSBRoster::PLAYERS_PER_ROSTER), NUM_COLUMNS);
-  m_table->setHorizontalHeaderLabels(
-      {tr("Character"), tr("Position"), tr("Bats"), tr("Throws"), tr("Star"), tr("Captain")});
+  m_table->setHorizontalHeaderLabels({tr("Character"), tr("Position"), tr("Bats"), tr("Throws"),
+                                      tr("Star"), tr("Captain"), tr("Home Uniform"),
+                                      tr("Away Uniform")});
   m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
   m_table->setSelectionMode(QAbstractItemView::SingleSelection);
   m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -205,10 +233,12 @@ QWidget* RosterManagerDialog::CreateEditorPane()
     m_table->setColumnWidth(i, m_table->columnWidth(i) + COLUMN_PADDING);
   m_table->horizontalHeader()->setSectionResizeMode(QHeaderView::Fixed);
   m_table->horizontalHeader()->setSectionResizeMode(COLUMN_CHARACTER, QHeaderView::Stretch);
+  m_table->setColumnHidden(COLUMN_HOME_UNIFORM, true);
+  m_table->setColumnHidden(COLUMN_AWAY_UNIFORM, true);
   // Wide enough for the longest character name
-  m_table->setMinimumWidth(m_table->horizontalHeader()->length() +
-                           m_table->verticalHeader()->sizeHint().width() +
-                           2 * m_table->frameWidth());
+  m_table_width = m_table->horizontalHeader()->length() +
+                  m_table->verticalHeader()->sizeHint().width() + 2 * m_table->frameWidth();
+  m_table->setMinimumWidth(m_table_width);
   m_table->setFixedHeight(m_table->verticalHeader()->length() +
                           m_table->horizontalHeader()->sizeHint().height() +
                           2 * m_table->frameWidth());
@@ -292,6 +322,13 @@ void RosterManagerDialog::CreateRow(int index)
   row.captain = new QRadioButton;
   // Each button is alone in its cell, so SetCaptain keeps it to one captain
   row.captain->setAutoExclusive(false);
+  row.home_uniform = new QComboBox;
+  row.away_uniform = new QComboBox;
+  for (QComboBox* uniform : {row.home_uniform, row.away_uniform})
+  {
+    uniform->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    uniform->setMinimumContentsLength(12);
+  }
 
   m_table->setCellWidget(index, COLUMN_CHARACTER, row.character);
   m_table->setCellWidget(index, COLUMN_POSITION, row.position);
@@ -299,10 +336,12 @@ void RosterManagerDialog::CreateRow(int index)
   m_table->setCellWidget(index, COLUMN_THROWS, row.throws);
   m_table->setCellWidget(index, COLUMN_STAR, Centered(row.star));
   m_table->setCellWidget(index, COLUMN_CAPTAIN, Centered(row.captain));
+  m_table->setCellWidget(index, COLUMN_HOME_UNIFORM, row.home_uniform);
+  m_table->setCellWidget(index, COLUMN_AWAY_UNIFORM, row.away_uniform);
 
   for (QWidget* widget : std::initializer_list<QWidget*>{
            row.character, row.character->lineEdit(), row.position, row.bats, row.throws, row.star,
-           row.captain})
+           row.captain, row.home_uniform, row.away_uniform})
   {
     widget->setProperty(ROW_PROPERTY, index);
     widget->installEventFilter(this);
@@ -335,6 +374,10 @@ void RosterManagerDialog::ConnectWidgets()
     m_roster.logo = CurrentValue(m_logo);
     UpdateSummary();
   });
+  connect(m_texture_pack, &QComboBox::activated, this, [this] {
+    m_roster.texture_pack = {m_texture_pack->currentData().toString().toStdString(), {}};
+    UpdateEditor();
+  });
 
   for (int i = 0; i < static_cast<int>(m_rows.size()); i++)
   {
@@ -359,6 +402,16 @@ void RosterManagerDialog::ConnectWidgets()
     });
     connect(row.captain, &QRadioButton::clicked, this,
             [this, i](bool checked) { SetCaptain(i, checked); });
+    connect(row.home_uniform, &QComboBox::activated, this, [this, i] {
+      m_roster.players[i].home_uniform =
+          m_rows[i].home_uniform->currentData().toString().toStdString();
+      UpdateSummary();
+    });
+    connect(row.away_uniform, &QComboBox::activated, this, [this, i] {
+      m_roster.players[i].away_uniform =
+          m_rows[i].away_uniform->currentData().toString().toStdString();
+      UpdateSummary();
+    });
   }
 
   // The header moves its own row. Put that back and move the player instead, once the header has
@@ -544,7 +597,33 @@ void RosterManagerDialog::UpdateEditor()
                                 tr("This character can't be a captain"));
   }
 
+  UpdateUniforms();
   UpdateSummary();
+}
+
+void RosterManagerDialog::UpdateUniforms()
+{
+  const std::string& texture_pack = m_roster.texture_pack.name;
+  ShowFolders(m_texture_pack, tr("Normal"), MSBPlayerUniforms::GetTexturePacks(), texture_pack);
+
+  const bool has_pack = !texture_pack.empty();
+  m_table->setColumnHidden(COLUMN_HOME_UNIFORM, !has_pack);
+  m_table->setColumnHidden(COLUMN_AWAY_UNIFORM, !has_pack);
+  m_table->setMinimumWidth(m_table_width + m_table->columnWidth(COLUMN_HOME_UNIFORM) +
+                           m_table->columnWidth(COLUMN_AWAY_UNIFORM));
+
+  for (size_t i = 0; i < m_rows.size(); i++)
+  {
+    const Row& row = m_rows[i];
+    const MSBRoster::Player& player = m_roster.players[i];
+    std::vector<std::string> uniforms;
+    if (has_pack && player.char_id)
+      uniforms = MSBPlayerUniforms::GetUniforms(texture_pack, *player.char_id);
+    ShowFolders(row.home_uniform, tr("Normal"), uniforms, player.home_uniform);
+    ShowFolders(row.away_uniform, tr("Same as home"), uniforms, player.away_uniform);
+    row.home_uniform->setEnabled(player.char_id.has_value());
+    row.away_uniform->setEnabled(player.char_id.has_value());
+  }
 }
 
 void RosterManagerDialog::UpdateSummary()
@@ -835,6 +914,8 @@ bool RosterManagerDialog::OnSave()
     return false;
   }
 
+  // So that others can tell whether they have the same pictures. Unknown if some are missing here.
+  m_roster.texture_pack.sha256 = MSBPlayerUniforms::GetChecksum(m_roster);
   if (!MSBRoster::Save(&m_roster))
   {
     ShowError(tr("The roster couldn't be saved. Check that Project Rio can write to its user "

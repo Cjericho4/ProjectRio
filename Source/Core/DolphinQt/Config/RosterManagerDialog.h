@@ -57,6 +57,8 @@ private:
     QComboBox* throws;
     QCheckBox* star;
     QRadioButton* captain;
+    QComboBox* home_uniform;
+    QComboBox* away_uniform;
   };
 
   void CreateWidgets();
@@ -72,6 +74,8 @@ private:
   void Open(const MSBRoster::Roster& roster);
   // Shows m_roster in the editor
   void UpdateEditor();
+  // Shows the texture pack and the uniforms. The columns for them are hidden without a pack.
+  void UpdateUniforms();
   // Updates what depends on the whole roster: the diamond, what's missing and the buttons
   void UpdateSummary();
   QString DescribeProblems() const;
@@ -127,7 +131,9 @@ private:
   QWidget* m_fields;
   QLineEdit* m_name;
   QComboBox* m_logo;
+  QComboBox* m_texture_pack;
   QTableWidget* m_table;
+  int m_table_width;  // The least that the table needs without the uniforms
   std::array<Row, MSBRoster::PLAYERS_PER_ROSTER> m_rows;
   QPushButton* m_up_button;
   QPushButton* m_down_button;
