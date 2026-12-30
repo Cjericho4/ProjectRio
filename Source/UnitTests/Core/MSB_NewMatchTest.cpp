@@ -109,6 +109,29 @@ TEST(MSBNewMatch, KeepsTheLineup)
   }
 }
 
+// The game matches the draft to the batting order by character, so copies need the same order in
+// both
+TEST(MSBNewMatch, CopiesOfTheCaptainKeepTheirPositions)
+{
+  MSBRoster::Roster roster = MakeRoster(10);
+  roster.players[1].char_id = 0;
+  roster.players[6].char_id = 0;
+  const auto state = MSBNewMatch::Create(roster, roster, {});
+  ASSERT_TRUE(state);
+
+  std::vector<u8> positions;
+  for (int i = 0; i < 9; i++)
+  {
+    if (state->rosterCharP1BySlot[i] == 0)
+      positions.push_back(*state->positionByRosterSlotP1[i]);
+  }
+  EXPECT_EQ(state->rosterCharP1BySlot[0], 0);
+  EXPECT_EQ(positions, (std::vector<u8>{*roster.players[1].fielding_position,
+                                        *roster.players[4].fielding_position,
+                                        *roster.players[6].fielding_position}));
+  EXPECT_EQ(state->captainPositionP1, *roster.players[4].fielding_position);
+}
+
 TEST(MSBNewMatch, NeedsCompleteRostersAndValidSettings)
 {
   const MSBRoster::Roster roster = MakeRoster(10);
