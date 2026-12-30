@@ -74,6 +74,7 @@
     <ClCompile Include="Core\MMIOTest.cpp" />
     <ClCompile Include="Core\MSB_HUDStateLoaderTest.cpp" />
     <ClCompile Include="Core\MSB_NewMatchTest.cpp" />
+    <ClCompile Include="Core\MSB_PlayerUniformsTest.cpp" />
     <ClCompile Include="Core\MSB_RosterTest.cpp" />
     <ClCompile Include="Core\NetPlayQuickMatchTest.cpp" />
     <ClCompile Include="Core\PageFaultTest.cpp" />

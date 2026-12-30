@@ -463,6 +463,8 @@ add_library(core
   MSB_NewMatch.cpp
   MSB_Roster.cpp
   MSB_NewMatch.h
+  MSB_PlayerUniforms.cpp
+  MSB_PlayerUniforms.h
   MSB_Roster.h
   MSB_SafeJson.h
   LocalPlayers.cpp

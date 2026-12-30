@@ -105,6 +105,9 @@ std::optional<MSBQuickMatchGameState> Create(const MSBRoster::Roster& player1,
   state.homeBatterRosterLoc = 0;
   state.awayScore = 0;
   state.homeScore = 0;
+
+  state.uniforms = {settings.player1_is_home ? player2 : player1,
+                    settings.player1_is_home ? player1 : player2, settings.player1_is_home};
   return state;
 }
 }  // namespace MSBNewMatch

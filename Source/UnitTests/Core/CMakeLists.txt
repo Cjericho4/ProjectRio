@@ -3,6 +3,7 @@ add_dolphin_test(PageFaultTest PageFaultTest.cpp)
 add_dolphin_test(CoreTimingTest CoreTimingTest.cpp)
 add_dolphin_test(MSB_HUDStateLoaderTest MSB_HUDStateLoaderTest.cpp)
 add_dolphin_test(MSB_NewMatchTest MSB_NewMatchTest.cpp)
+add_dolphin_test(MSB_PlayerUniformsTest MSB_PlayerUniformsTest.cpp)
 add_dolphin_test(MSB_RosterTest MSB_RosterTest.cpp)
 add_dolphin_test(NetPlayQuickMatchTest NetPlayQuickMatchTest.cpp)
 

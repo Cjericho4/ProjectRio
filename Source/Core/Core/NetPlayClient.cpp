@@ -85,6 +85,7 @@
 #include "Core/Core.h"
 #include "Common/TagSet.h"
 #include "Core/MSB_HUDStateLoader.h"
+#include "Core/MSB_PlayerUniforms.h"
 
 namespace NetPlay
 {
@@ -1498,8 +1499,17 @@ void NetPlayClient::OnSyncCodesDataGecko(sf::Packet& packet)
 
     if (++m_sync_gecko_codes_success_count >= m_sync_gecko_codes_count)
     {
-      m_sync_gecko_codes_complete = true;
-      SyncCodeResponse(true);
+      // In a Quick Match, this client already has the final lineups
+      const bool same_markers = MSBPlayerUniforms::HasSameMarkers(
+          gcode.codes,
+          Gecko::isLoadingFromHUD ? Gecko::HUDState.uniforms : MSBPlayerUniforms::MatchUniforms{});
+      if (!same_markers)
+      {
+        m_dialog->AppendChat(Common::GetStringT("The host's lineups or player uniforms aren't the "
+                                                "same as yours. The game can't start."));
+      }
+      m_sync_gecko_codes_complete = same_markers;
+      SyncCodeResponse(same_markers);
     }
   }
 

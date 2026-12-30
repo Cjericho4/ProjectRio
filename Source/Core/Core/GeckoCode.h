@@ -66,6 +66,10 @@ constexpr u32 HLE_TRAMPOLINE_ADDRESS = INSTALLER_END_ADDRESS - 4;
 // preserve the emulation performance.
 constexpr u32 MAGIC_GAMEID = 0xD01F1BAD;
 
+// The codes that a game runs with. With a tag set, that's its own codes and the built-in ones.
+std::vector<GeckoCode>
+SelectActiveCodes(std::span<const GeckoCode> gcodes,
+                  const std::optional<std::vector<std::string>>& tagset_gecko_string);
 void SetActiveCodes(std::span<const GeckoCode> gcodes);
 void SetSyncedCodesAsActive();
 void UpdateSyncedCodes(std::span<const GeckoCode> gcodes);

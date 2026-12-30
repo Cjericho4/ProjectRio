@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core/GeckoCode.h"
+#include "Core/MSB_PlayerUniforms.h"
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -111,6 +112,9 @@ struct MSBQuickMatchGameState
     // Stamina left per HUD "Roster N" slot (the game's inMemRoster index), P1/P2 basis.
     std::optional<uint16_t> pitcherStaminaP1[9];
     std::optional<uint16_t> pitcherStaminaP2[9];
+
+    // The custom textures of the players
+    MSBPlayerUniforms::MatchUniforms uniforms;
 };
 
 // Generates the "Boot To Match" gecko code: a single C0 (+ support C2s) code,

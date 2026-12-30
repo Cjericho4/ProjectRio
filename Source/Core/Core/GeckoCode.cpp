@@ -17,6 +17,7 @@
 
 #include "Core/Config/MainSettings.h"
 #include "Core/Core.h"
+#include "Core/MSB_PlayerUniforms.h"
 #include "Core/PowerPC/MMU.h"
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/System.h"
@@ -68,43 +69,48 @@ static std::vector<GeckoCode> s_active_codes;
 static std::vector<GeckoCode> s_synced_codes;
 static std::mutex s_active_codes_lock;
 
+std::vector<GeckoCode>
+SelectActiveCodes(std::span<const GeckoCode> gcodes,
+                  const std::optional<std::vector<std::string>>& tagset_gecko_string)
+{
+  std::vector<GeckoCode> active_codes;
+  active_codes.reserve(gcodes.size());
+
+  if (!tagset_gecko_string.has_value())
+  {
+    std::copy_if(gcodes.begin(), gcodes.end(), std::back_inserter(active_codes),
+                 [](const GeckoCode& code) { return code.enabled || code.built_in_code; });
+    return active_codes;
+  }
+
+  std::copy_if(gcodes.begin(), gcodes.end(), std::back_inserter(active_codes),
+               [](const GeckoCode& code) { return code.built_in_code; });
+
+  GeckoCode gcode;
+  for (auto& line : tagset_gecko_string.value())
+  {
+    GeckoCode::Code new_code;
+    // TODO: support options
+    if (std::optional<GeckoCode::Code> code = DeserializeLine(line))
+      new_code = *code;
+    else
+      new_code.original_line = line;
+    gcode.codes.push_back(new_code);
+  }
+  active_codes.push_back(gcode);
+
+  // Stays last, in case the Game Mode has the original Duplicate Character Textures code
+  std::ranges::stable_partition(
+      active_codes, [](const GeckoCode& code) { return !MSBPlayerUniforms::IsUniformsCode(code); });
+  return active_codes;
+}
+
 void SetActiveCodes(std::span<const GeckoCode> gcodes)
 {
   std::lock_guard lk(s_active_codes_lock);
 
-  s_active_codes.clear();
-
-  std::optional<std::vector<std::string>> tagset_gecko_string = Core::GetTagSetGeckoString();
-
-  if (Core::isTagSetActive() == false)
-  {
-    s_active_codes.reserve(gcodes.size());
-    std::copy_if(gcodes.begin(), gcodes.end(), std::back_inserter(s_active_codes),
-                 [](const GeckoCode& code) { return code.enabled || code.built_in_code; });
-  }
-  else
-  {
-    s_active_codes.reserve(gcodes.size());
-    std::copy_if(gcodes.begin(), gcodes.end(), std::back_inserter(s_active_codes),
-                 [](const GeckoCode& code) { return code.built_in_code; });
-
-    if (tagset_gecko_string.has_value())
-    {
-      GeckoCode gcode;
-      for (auto& line : tagset_gecko_string.value())
-      {
-        GeckoCode::Code new_code;
-        // TODO: support options
-        if (std::optional<GeckoCode::Code> code = DeserializeLine(line))
-          new_code = *code;
-        else
-          new_code.original_line = line;
-        gcode.codes.push_back(new_code);
-      }
-      s_active_codes.push_back(gcode);
-    }
-  }
-
+  // Only has a value while a tag set is active
+  s_active_codes = SelectActiveCodes(gcodes, Core::GetTagSetGeckoString());
   s_active_codes.shrink_to_fit();
 
   s_code_handler_installed = Installation::Uninstalled;

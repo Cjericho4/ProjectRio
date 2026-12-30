@@ -7,6 +7,7 @@
 #include <optional>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "Common/HttpRequest.h"
@@ -15,6 +16,7 @@
 #include "Common/StringUtil.h"
 #include "Core/CheatCodes.h"
 #include "Core/MSB_GenerateQuickMatchSetupGeckoCode.h"
+#include "Core/MSB_PlayerUniforms.h"
 #include "Core/GeckoCode.h"
 
 namespace Gecko
@@ -213,6 +215,14 @@ std::vector<GeckoCode> LoadCodes(const Common::IniFile& globalIni, const Common:
       for (GeckoCode& code : gcodes)
         code.default_enabled = code.enabled;
     }
+  }
+
+  // After the player's own codes. If they have the original Duplicate Character Textures code, the
+  // last one in the list is the one that works.
+  if (isLoadingFromHUD && gameId == "GYQE01")
+  {
+    if (auto code = MSBPlayerUniforms::GenerateGeckoCode(HUDState.uniforms))
+      gcodes.push_back(std::move(*code));
   }
 
   return gcodes;
