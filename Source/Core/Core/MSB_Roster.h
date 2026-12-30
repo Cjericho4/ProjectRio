@@ -27,6 +27,11 @@ namespace MSBRoster
 constexpr int CURRENT_FORMAT = 1;
 constexpr size_t PLAYERS_PER_ROSTER = 9;
 constexpr u8 NUM_POSITIONS = 9;
+constexpr size_t MAX_TEXT_LENGTH = 64;
+
+// Who a player is in a league. Rio doesn't use these yet, so they stay in unknown_fields.
+constexpr char KEY_PLAYER_ID[] = "Player ID";
+constexpr char KEY_PLAYER_NAME[] = "Player Name";
 
 // Unset means not chosen yet: a roster can be saved before it's finished.
 struct Player
@@ -38,8 +43,20 @@ struct Player
   bool superstar = false;
   bool captain = false;
 
+  // The names of uniforms in the roster's texture pack. Empty for the character's normal textures.
+  std::string home_uniform;
+  std::string away_uniform;  // Empty to wear the home one away too
+
   // Keys this version doesn't know, written back as they were.
   picojson::object unknown_fields;
+};
+
+// Where the players' uniforms come from (see MSB_PlayerUniforms.h). This only says which pack it
+// is: everyone needs their own copy of the pictures.
+struct TexturePack
+{
+  std::string name;
+  std::string sha256;  // Of the uniforms that the roster uses. Empty if it isn't known.
 };
 
 struct Roster
@@ -48,6 +65,7 @@ struct Roster
   std::string id;  // Never changes, so other things can point to a roster that gets renamed.
   std::string name;
   std::optional<u8> logo;  // Unset leaves the choice to the game.
+  TexturePack texture_pack;
   std::vector<Player> players = std::vector<Player>(PLAYERS_PER_ROSTER);
 
   picojson::object unknown_fields;
@@ -110,11 +128,17 @@ std::vector<Problem> GetProblems(const Roster& roster);
 // Some game modes don't allow duplicates, so this is worth pointing out but isn't a problem.
 bool HasDuplicateCharacters(const Roster& roster);
 
+// Changes who plays in a spot. Whatever belonged to the old character, such as the uniform, goes
+// back to the new one's defaults. Only the position stays.
+void SetCharacter(Player* player, std::optional<u8> char_id);
 // Moves a player to a position. Whoever is there takes the player's old one.
 void SetPosition(Roster* roster, size_t index, std::optional<u8> position);
 // Moves a player within the batting order, shifting the ones in between. Returns false if either
 // place doesn't exist or they're the same.
 bool MovePlayer(Roster* roster, int from, int to);
+
+// Whether text is a name that can be shown and sent: short, and without control characters.
+bool IsPlainText(const std::string& text);
 
 std::string GenerateId();
 

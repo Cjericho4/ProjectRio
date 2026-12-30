@@ -875,24 +875,7 @@ void RosterManagerDialog::OnCharacterEdited(int index)
 
 void RosterManagerDialog::SetCharacter(int index, std::optional<u8> char_id)
 {
-  MSBRoster::Player& player = m_roster.players[index];
-  if (player.char_id != char_id)
-  {
-    player.char_id = char_id;
-    if (char_id)
-    {
-      player.batting_hand = MSBRoster::GetDefaultBattingHand(*char_id);
-      player.fielding_hand = MSBRoster::GetDefaultFieldingHand(*char_id);
-    }
-    else
-    {
-      player.batting_hand.reset();
-      player.fielding_hand.reset();
-      player.superstar = false;
-    }
-    if (!char_id || !MSBRoster::CanBeCaptain(*char_id))
-      player.captain = false;
-  }
+  MSBRoster::SetCharacter(&m_roster.players[index], char_id);
   UpdateEditor();
 }
 

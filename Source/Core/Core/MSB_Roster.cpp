@@ -31,6 +31,8 @@ constexpr char KEY_ID[] = "ID";
 constexpr char KEY_NAME[] = "Name";
 constexpr char KEY_LOGO[] = "Logo";
 constexpr char KEY_PLAYERS[] = "Players";
+constexpr char KEY_TEXTURE_PACK[] = "Texture Pack";
+constexpr char KEY_SHA256[] = "SHA256";
 
 // The stat tracker's names. See "Away Roster N" in StatTracker::getHUDJSON.
 constexpr char KEY_CHAR_ID[] = "CharID";
@@ -39,6 +41,8 @@ constexpr char KEY_BATTING_HAND[] = "Batting Hand";
 constexpr char KEY_FIELDING_HAND[] = "Fielding Hand";
 constexpr char KEY_SUPERSTAR[] = "Superstar";
 constexpr char KEY_CAPTAIN[] = "Captain";
+constexpr char KEY_HOME_UNIFORM[] = "Home Uniform";
+constexpr char KEY_AWAY_UNIFORM[] = "Away Uniform";
 
 constexpr u8 MAX_CHAR_ID = 0x35;
 constexpr u8 MAX_LOGO = 0x2F;
@@ -96,6 +100,39 @@ bool TakeString(picojson::object* fields, const char* key, std::string* out, std
   return true;
 }
 
+// Other people's names of uniforms and texture packs. Never use one as a path.
+bool TakePlainText(picojson::object* fields, const char* key, std::string* out, std::string* error)
+{
+  if (!TakeString(fields, key, out, error))
+    return false;
+  if (out->empty() || IsPlainText(*out))
+    return true;
+  *error = fmt::format("\"{}\" is too long or has control characters", key);
+  return false;
+}
+
+bool TakeTexturePack(picojson::object* fields, const std::string& key, TexturePack* pack,
+                     std::string* error)
+{
+  const auto it = fields->find(key);
+  if (it == fields->end())
+    return true;
+  if (!it->second.is<picojson::object>())
+  {
+    *error = fmt::format("\"{}\" isn't an object", key);
+    return false;
+  }
+
+  picojson::object pack_fields = it->second.get<picojson::object>();
+  if (!TakePlainText(&pack_fields, KEY_NAME, &pack->name, error) ||
+      !TakePlainText(&pack_fields, KEY_SHA256, &pack->sha256, error))
+  {
+    return false;
+  }
+  fields->erase(it);
+  return true;
+}
+
 bool ReadPlayer(const picojson::value& value, Player* player, std::string* error)
 {
   if (!value.is<picojson::object>())
@@ -111,7 +148,9 @@ bool ReadPlayer(const picojson::value& value, Player* player, std::string* error
          TakeOptional(fields, KEY_BATTING_HAND, 1, &player->batting_hand, error) &&
          TakeOptional(fields, KEY_FIELDING_HAND, 1, &player->fielding_hand, error) &&
          TakeFlag(fields, KEY_SUPERSTAR, &player->superstar, error) &&
-         TakeFlag(fields, KEY_CAPTAIN, &player->captain, error);
+         TakeFlag(fields, KEY_CAPTAIN, &player->captain, error) &&
+         TakePlainText(fields, KEY_HOME_UNIFORM, &player->home_uniform, error) &&
+         TakePlainText(fields, KEY_AWAY_UNIFORM, &player->away_uniform, error);
 }
 
 picojson::value WritePlayer(const Player& player)
@@ -127,6 +166,10 @@ picojson::value WritePlayer(const Player& player)
   write(KEY_FIELDING_HAND, player.fielding_hand);
   fields[KEY_SUPERSTAR] = Number(player.superstar ? 1 : 0);
   fields[KEY_CAPTAIN] = Number(player.captain ? 1 : 0);
+  if (!player.home_uniform.empty())
+    fields[KEY_HOME_UNIFORM] = picojson::value(player.home_uniform);
+  if (!player.away_uniform.empty())
+    fields[KEY_AWAY_UNIFORM] = picojson::value(player.away_uniform);
   return picojson::value(fields);
 }
 
@@ -227,6 +270,14 @@ std::string ToJson(const Roster& roster)
   root[KEY_NAME] = picojson::value(roster.name);
   if (roster.logo)
     root[KEY_LOGO] = Number(*roster.logo);
+  if (!roster.texture_pack.name.empty())
+  {
+    picojson::object pack;
+    pack[KEY_NAME] = picojson::value(roster.texture_pack.name);
+    if (!roster.texture_pack.sha256.empty())
+      pack[KEY_SHA256] = picojson::value(roster.texture_pack.sha256);
+    root[KEY_TEXTURE_PACK] = picojson::value(pack);
+  }
   root[KEY_PLAYERS] = picojson::value(players);
   return picojson::value(root).serialize(true);
 }
@@ -263,8 +314,11 @@ std::optional<Roster> FromJson(const std::string& json, std::string* error)
   if (roster.IsReadOnly())
     return roster;
 
-  if (!TakeOptional(fields, KEY_LOGO, MAX_LOGO, &roster.logo, error))
+  if (!TakeOptional(fields, KEY_LOGO, MAX_LOGO, &roster.logo, error) ||
+      !TakeTexturePack(fields, KEY_TEXTURE_PACK, &roster.texture_pack, error))
+  {
     return std::nullopt;
+  }
 
   const auto players = fields->find(KEY_PLAYERS);
   if (players == fields->end() || !players->second.is<picojson::array>())
@@ -384,6 +438,32 @@ bool HasDuplicateCharacters(const Roster& roster)
   });
 }
 
+void SetCharacter(Player* player, std::optional<u8> char_id)
+{
+  if (player->char_id == char_id)
+    return;
+
+  player->char_id = char_id;
+  if (char_id)
+  {
+    player->batting_hand = GetDefaultBattingHand(*char_id);
+    player->fielding_hand = GetDefaultFieldingHand(*char_id);
+  }
+  else
+  {
+    player->batting_hand.reset();
+    player->fielding_hand.reset();
+    player->superstar = false;
+  }
+  if (!char_id || !CanBeCaptain(*char_id))
+    player->captain = false;
+
+  player->home_uniform.clear();
+  player->away_uniform.clear();
+  player->unknown_fields.erase(KEY_PLAYER_ID);
+  player->unknown_fields.erase(KEY_PLAYER_NAME);
+}
+
 void SetPosition(Roster* roster, size_t index, std::optional<u8> position)
 {
   Player& player = roster->players[index];
@@ -408,6 +488,14 @@ bool MovePlayer(Roster* roster, int from, int to)
   else
     std::rotate(begin + to, begin + from, begin + from + 1);
   return true;
+}
+
+bool IsPlainText(const std::string& text)
+{
+  if (text.empty() || text.size() > MAX_TEXT_LENGTH)
+    return false;
+  return std::ranges::none_of(
+      text, [](char c) { return static_cast<unsigned char>(c) < 0x20 || c == 0x7F; });
 }
 
 std::string GenerateId()

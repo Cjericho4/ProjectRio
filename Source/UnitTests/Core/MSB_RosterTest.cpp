@@ -146,6 +146,32 @@ TEST(MSBRoster, RoundTrip)
   EXPECT_TRUE(MSBRoster::GetProblems(*loaded).empty());
 }
 
+TEST(MSBRoster, UniformsRoundTrip)
+{
+  MSBRoster::Roster roster = CompleteRoster();
+  roster.texture_pack = {"Mashers jerseys", std::string(64, 'a')};
+  roster.players[2].home_uniform = "Pinstripes";
+  roster.players[2].away_uniform = "Grey (away)";
+
+  std::string error;
+  auto loaded = MSBRoster::FromJson(MSBRoster::ToJson(roster), &error);
+  ASSERT_TRUE(loaded) << error;
+  EXPECT_EQ(loaded->texture_pack.name, "Mashers jerseys");
+  EXPECT_EQ(loaded->texture_pack.sha256, std::string(64, 'a'));
+  EXPECT_EQ(loaded->players[2].home_uniform, "Pinstripes");
+  EXPECT_EQ(loaded->players[2].away_uniform, "Grey (away)");
+  EXPECT_EQ(loaded->players[3].home_uniform, "");
+  EXPECT_TRUE(loaded->unknown_fields.empty());
+  EXPECT_TRUE(loaded->players[2].unknown_fields.empty());
+  EXPECT_EQ(MSBRoster::ToJson(*loaded), MSBRoster::ToJson(roster));
+
+  // They're optional, and a roster without them is saved as before
+  loaded->texture_pack = {};
+  loaded->players[2].home_uniform.clear();
+  loaded->players[2].away_uniform.clear();
+  EXPECT_EQ(MSBRoster::ToJson(*loaded), MSBRoster::ToJson(CompleteRoster()));
+}
+
 TEST(MSBRoster, UnfinishedRoundTrip)
 {
   std::string error;
@@ -216,6 +242,24 @@ TEST(MSBRoster, RejectsBadPlayerValues)
     for (const char* value : {"54", "-1", "0.5", "256", "1e30", "\"1\"", "null", "true", "[]", "{}"})
       ExpectRejected(WithPlayers("[{\"" + std::string(key) + "\": " + value + "}]"));
   }
+}
+
+TEST(MSBRoster, RejectsBadUniforms)
+{
+  const std::string long_name(MSBRoster::MAX_TEXT_LENGTH + 1, 'a');
+  for (const std::string& value :
+       {std::string("5"), std::string("null"), std::string("[]"), "\"" + long_name + "\"",
+        std::string(R"("two\nlines")"), std::string(R"("\u0000")"), std::string(R"("\u007f")")})
+  {
+    ExpectRejected(WithPlayers("[{\"Home Uniform\": " + value + "}]"));
+    ExpectRejected(WithPlayers("[{\"Away Uniform\": " + value + "}]"));
+    for (const char* key : {"Name", "SHA256"})
+    {
+      ExpectRejected(R"({"Roster Format": 1, "Players": [], "Texture Pack": {")" +
+                     std::string(key) + "\": " + value + "}}");
+    }
+  }
+  ExpectRejected(R"({"Roster Format": 1, "Players": [], "Texture Pack": "Mashers"})");
 }
 
 TEST(MSBRoster, AcceptsTheLimits)
@@ -373,6 +417,51 @@ TEST(MSBRoster, MovePlayerShiftsTheOthers)
   EXPECT_FALSE(MSBRoster::MovePlayer(&roster, 8, 9));
   EXPECT_FALSE(MSBRoster::MovePlayer(&roster, 3, 3));
   EXPECT_EQ(MSBRoster::ToJson(roster), MSBRoster::ToJson(CompleteRoster()));
+}
+
+TEST(MSBRoster, UniformsMoveWithThePlayer)
+{
+  MSBRoster::Roster roster = CompleteRoster();
+  roster.players[1].home_uniform = "Pinstripes";
+  roster.players[1].away_uniform = "Grey";
+
+  EXPECT_TRUE(MSBRoster::MovePlayer(&roster, 1, 4));
+  EXPECT_EQ(roster.players[1].home_uniform, "");
+  EXPECT_EQ(roster.players[4].home_uniform, "Pinstripes");
+  EXPECT_EQ(roster.players[4].away_uniform, "Grey");
+
+  MSBRoster::SetPosition(&roster, 4, u8{0});
+  EXPECT_EQ(roster.players[4].home_uniform, "Pinstripes");
+}
+
+TEST(MSBRoster, SetCharacter)
+{
+  MSBRoster::Player player = CompleteRoster().players[1];
+  player.home_uniform = "Pinstripes";
+  player.away_uniform = "Grey";
+  player.unknown_fields["Player ID"] = picojson::value("id");
+  player.unknown_fields["Player Name"] = picojson::value("Alpha");
+  player.unknown_fields["Texture"] = picojson::value("retro");
+
+  // The same character is still the same player
+  MSBRoster::SetCharacter(&player, player.char_id);
+  EXPECT_EQ(player.home_uniform, "Pinstripes");
+  EXPECT_TRUE(player.unknown_fields.contains("Player ID"));
+
+  MSBRoster::SetCharacter(&player, NON_CAPTAIN);
+  EXPECT_EQ(player.char_id, NON_CAPTAIN);
+  EXPECT_EQ(player.fielding_position, 4);
+  EXPECT_EQ(player.batting_hand, MSBRoster::GetDefaultBattingHand(NON_CAPTAIN));
+  EXPECT_FALSE(player.captain);
+  EXPECT_EQ(player.home_uniform, "");
+  EXPECT_EQ(player.away_uniform, "");
+  EXPECT_FALSE(player.unknown_fields.contains("Player ID"));
+  EXPECT_FALSE(player.unknown_fields.contains("Player Name"));
+  EXPECT_TRUE(player.unknown_fields.contains("Texture"));
+
+  MSBRoster::SetCharacter(&player, std::nullopt);
+  EXPECT_FALSE(player.char_id);
+  EXPECT_FALSE(player.batting_hand);
 }
 
 TEST(MSBRoster, GameData)
